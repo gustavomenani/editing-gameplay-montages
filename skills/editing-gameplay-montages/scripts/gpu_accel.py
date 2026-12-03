@@ -58,9 +58,9 @@ def has_nvenc(ff_exe):
     try:
         r = subprocess.run([ff_exe, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=15)
         if "h264_nvenc" in (r.stdout or ""):
-            # Verify actual GPU initialization with a 1-frame null encode
+            # Verify actual GPU initialization with a 256x256 null encode (NVENC requires >=145 px width)
             t = subprocess.run(
-                [ff_exe, "-v", "error", "-f", "lavfi", "-i", "color=black:s=128x128:r=60:d=0.05",
+                [ff_exe, "-v", "error", "-f", "lavfi", "-i", "color=black:s=256x256:r=60:d=0.05",
                  "-frames:v", "2", "-c:v", "h264_nvenc", "-f", "null", "-"],
                 capture_output=True, text=True, timeout=20,
             )

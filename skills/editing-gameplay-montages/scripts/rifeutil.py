@@ -281,8 +281,14 @@ class CudaRife:
         state = torch.load(weights_path, map_location="cpu")
         if isinstance(state, dict) and "state_dict" in state:
             state = state["state_dict"]
-        cleaned = {k.replace("module.", ""): v for k, v in state.items()}
-        self.net.load_state_dict(cleaned, strict=True)
+        cleaned = {
+            k.replace("module.", ""): v
+            for k, v in state.items()
+            if not k.replace("module.", "").startswith(("teacher.", "caltime."))
+        }
+        missing, unexpected = self.net.load_state_dict(cleaned, strict=False)
+        if missing:
+            raise RuntimeError(f"RIFE v4.25 checkpoint missing keys: {missing[:6]}")
         self.net.eval().to(self.device)
         if self.fp16:
             self.net.half()
