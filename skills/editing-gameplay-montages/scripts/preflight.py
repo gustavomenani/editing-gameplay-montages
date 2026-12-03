@@ -445,6 +445,11 @@ def check(T, music=False, speed=True):
                  f"\"kills\" (transitions with the kill rhythm)" + (f"; did you mean \"{hint}\"?" if hint else ""))
     import look
     E += look.problems(T)                                  # LOOK (edit options): misspelled option, wrong type, unknown grade / preset (an out-of-range number is clamped and printed by look.get(), not an error)
+    try:
+        import plugins
+        E += plugins.problems(T)                           # FX_PRESET, PLUGINS, TEXT_ANIM, AUDIO_FX
+    except ImportError:
+        pass
     E += fx_problems(T)                                    # the model edit's optional names: BUMPS, BOOMS, LUMA_IN, sound levels, IMPACT / ACC, white, shot_from
     if T.SEGS:
         # Names each style's renderer reads unconditionally, so an absent one is an AttributeError in the middle of the render rather than a message:

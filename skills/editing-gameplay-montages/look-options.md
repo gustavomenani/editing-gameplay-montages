@@ -19,7 +19,13 @@ and the reference drafter's default; `"padrao"` (or no `LOOK`) is the worked exa
 |---|---|
 | "suave", "leve", "clean" / "intenso", "agressivo" / "no máximo", "pesado" | `LOOK` preset `"suave"` / `"intensa"` / `"maxima"` |
 | "vinheta" (forte, leve, sem) | `vignette` 1.6 to 2 / 0.5 / 0 |
-| "cor quente", "cor fria", "teal & orange", "preto e branco", "cores vivas" (+ "leve" / "forte") | `grade` `"warm"`, `"cool"`, `"teal_orange"`, `"mono"`, `"vibrant"`; `grade_amount` 0.5 / 2 |
+| "cor quente", "cor fria", "teal & orange", "preto e branco", "cores vivas", "cyberpunk", "valorant neon", "dark moody", "bleach bypass", "vintage", "sunset gold" (+ "leve" / "forte") | `grade`: `"warm"`, `"cool"`, `"teal_orange"`, `"mono"`, `"vibrant"`, `"cyberpunk"`, `"valorant_neon"`, `"dark_moody"`, `"bleach_bypass"`, `"vintage_film"`, `"sunset_gold"`; `grade_amount` 0.5 / 2 |
+| "presets pro" (cinema, cyber, valorant pro) | `LOOK` preset `"cinema"` / `"cyber"` / `"pro_fps"` + `FX_PRESET` (`"cinema_35mm"`, `"cyberpunk_glitch"`, `"valorant_montage"`, `"overdrive"`, `"esports_clean"`) |
+| "halation 35mm", "lens flare", "prisma", "shockwave", "edge glow / neon", "glitch", "ghost trail", "flicker", "clarity", "LUT .cube" | `PLUGINS` (`plugins.md`) or `LOOK` keys `halation`, `flare`, `prism`, `shockwave`, `flicker`, `ghost`, `clarity` |
+| "transições pro" (optics zoom, swish pan, glitch cut, spin warp, shake cut, flash cut, luma wipe) | segment `tin`: `optics_zoom`, `swish_pan`, `glitch_cut`, `spin_warp`, `shake_cut`, `flash_cut`, `luma_wipe` (`plugins.md`) |
+| "texto cinético" (punch, glitch, 3D, slide, tracking) / "texto atrás da arma (IA)" | `TEXT_ANIM` (`scale_punch`, `glitch_in`, `extrude_3d`, `kinetic_slide`, `tracking_expand`, `pop`), `TEXT_FONT`, `PLUGINS["text_behind_subject"] = True` |
+| "contador de kills", "barras de áudio", "depth bokeh (IA)" | `PLUGINS["kill_counter"]`, `PLUGINS["audio_bars"]`, `PLUGINS["depth_bokeh"]` |
+| "sound design pro", "reverb nas kills", "sidechain", "hitmarker", "pack de SFX", "tape stop" | `AUDIO_FX` (`reverb_kills`, `sidechain`, `sub_exciter`, `stereo_width`, `hitmarker`, `sfx_dir`, `tape_stops`) |
 | "mais saturado", "mais contraste" (or less) | `saturation`, `contrast` 1.5 to 2 (0.5) |
 | "granulado", "estilo filme" | `grain` 1.5 to 2 (the reference style has none by default: 1 = none there) |
 | "glow", "brilho" | `bloom` (alias `glow`) |
@@ -42,7 +48,7 @@ and the reference drafter's default; `"padrao"` (or no `LOOK`) is the worked exa
 
 ## What is not built
 
-A kill counter, a sound pack, a 3D transition, a text other than the lyrics, a soundtrack change mid-video, a watermark or a subtitle:
+A full 3D camera flythrough, a soundtrack change mid-video, a watermark or burned-in subtitles (other than synced lyrics and the esports kill counter):
 say so plainly and name the closest option that exists. Never promise one of them for a later version.
 
 ## Where the value must end up

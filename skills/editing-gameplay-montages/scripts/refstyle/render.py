@@ -43,6 +43,25 @@ import look as opts
 LK = opts.get(T)                     # the edit options of timeline.py (LOOK); the defaults are the delivered look, byte for byte
 import textfx
 from ff import FF
+try:
+    import gpu_accel
+    CUDA_OPS = gpu_accel.cuda_ops()
+except Exception:
+    gpu_accel = None
+    CUDA_OPS = None
+try:
+    import plugins as _pl
+    from plugins import vfx as _vfx, transitions as _tr, overlays as _ov, ai_vision as _ai
+    PL = _pl.get(T)
+    PL_ON = _pl.is_active(PL)
+    GHOST_BUF = _vfx.GhostBuffer()
+except Exception:
+    _pl = _vfx = _tr = _ov = _ai = None
+    PL = {"halation": 0.0, "anamorphic_flare": 0.0, "prism_ca": 0.0, "shockwave": 0.0, "edge_glow": None, "glitch": None,
+          "flicker": 0.0, "ghost_trail": 0.0, "clarity": 0.0, "selective_focus": 0.0, "optics_warp": 0.0, "lut": None,
+          "lut_amount": 1.0, "kill_counter": None, "audio_bars": None, "text_behind_subject": False, "depth_bokeh": 0.0}
+    PL_ON = False
+    GHOST_BUF = None
 
 import frame
 W, H = frame.W, frame.H
@@ -517,6 +536,8 @@ def compose_vertical(S, s, z, ox, oy, th, ca, expo, i, n):
     win = warp_window(S, z, ox, oy, th, ca)
     if IMPACT:
         win = impact_burst(win, i, n)
+    if PL_ON and _vfx is not None:
+        win = _apply_kill_vfx(win, i, n, inside_window=True)
     if expo != 1.0:
         win *= np.float32(expo)
     if s["intro"]:
@@ -528,6 +549,38 @@ def compose_vertical(S, s, z, ox, oy, th, ca, expo, i, n):
     canvas += (STROKE * np.float32(0.055 + 0.10 * min(glow, 1.5) * BLM))[:, :, None]
     canvas += (GLOW * np.float32(0.05 * min(glow, 2.0) * BLM))[:, :, None] * np.maximum(tiny.mean((0, 1)) * 6, 0.25).astype(np.float32)
     return canvas
+
+
+def _apply_kill_vfx(img, i, n, inside_window=False):
+    """Apply kill-synced VFX plugins (shockwave, hvh_shake, edge_glow, glitch) strictly from q = n - nk >= 0."""
+    s = SEGS[i]
+    sw = float(PL.get("shockwave", 0.0))
+    hs = float(PL.get("hvh_shake", 0.0))
+    eg = PL.get("edge_glow")
+    gl = PL.get("glitch")
+    if sw <= 0 and hs <= 0 and not eg and not gl:
+        return img
+    for (_k, lv), nk in zip(s["kills"], KILLF[i]):
+        q = n - nk
+        if q < 0:
+            continue
+        if hs > 0 and q < 8 and not s.get("calm"):
+            img = _vfx.hvh_shake(img, q, nk, strength=hs * (0.75, 1.0, 1.35)[lv - 1], duration=8, ks=KS)
+        if sw > 0 and q < 10 and not s.get("calm"):
+            img = _vfx.shockwave(img, q, duration=10, strength=sw * (0.75, 1.0, 1.3)[lv - 1])
+        if eg:
+            eg_cfg = eg if isinstance(eg, dict) else {"strength": float(eg), "color": "cyan", "levels": (3,), "frames": 4}
+            if lv in tuple(eg_cfg.get("levels", (3,))) and q < int(eg_cfg.get("frames", 4)):
+                img = _vfx.edge_glow(img, q, duration=int(eg_cfg.get("frames", 4)),
+                                     strength=float(eg_cfg.get("strength", 1.0)), color=eg_cfg.get("color", "cyan"))
+        if gl and not inside_window:
+            gl_cfg = gl if isinstance(gl, dict) else {"strength": float(gl), "levels": (2, 3), "frames": 4, "scanlines": 0.12}
+            dur = int(gl_cfg.get("frames", 4))
+            if lv in tuple(gl_cfg.get("levels", (2, 3))) and q < dur:
+                decay = (1.0 - q / float(dur)) ** 1.5
+                img = _vfx.glitch_fx(img, n, strength=float(gl_cfg.get("strength", 1.0)) * decay,
+                                     scanlines=float(gl_cfg.get("scanlines", 0.0)), ks=KS)
+    return img
 
 
 def render_frame(n, store):
@@ -546,6 +599,11 @@ def render_frame(n, store):
     z, ox, oy, th = cam(i, n)
     expo, ca = look(i, n)
     expo *= EXPO                                                       # LOOK exposure (1 = as before)
+    # Determine instantaneous clip speed for slow-mo reactive plugins (flicker, selective focus, depth bokeh, ghost trail)
+    speed = float(mp(r)[1]) if PL_ON else 1.0
+    in_slowmo = speed < 0.65
+    if PL_ON and _vfx is not None and PL.get("flicker", 0.0) > 0 and (in_slowmo or any(0 <= n - nk < 14 for nk in KILLF[i])):
+        expo *= _vfx.flicker_gain(n, PL["flicker"], active=True)
     if frame.VERT:
         img = compose_vertical(S, s, z, ox, oy, th, ca, expo, i, n)
     else:
@@ -559,7 +617,14 @@ def render_frame(n, store):
     if w > 0.002:
         img = burn(img, w)
 
-    textfx.draw(img, n, r)                                             # lyric words (under the transition blur)
+    # Optional AI "text behind subject" (draws lyric words behind foreground weapon/agent on Colab GPU)
+    tbs = PL.get("text_behind_subject") if PL_ON else False
+    if tbs and _ai is not None and any(c.n_in <= n <= c.n_end for c in textfx.CUES):
+        before_txt = img.copy()
+        textfx.draw(img, n, r)
+        img = _ai.composite_text_behind_subject(before_txt, img, tbs, cache_key=(s["clip"], n))
+    else:
+        textfx.draw(img, n, r)                                         # lyric words (under the transition blur)
 
     q = n - CUTF[i]                                                    # frames since this take came in
     kind = s["tin"]
@@ -567,6 +632,9 @@ def render_frame(n, store):
         if q < BLUR_IN:
             img = blur_in(img, kind, q, i)
         img = streaks(img, kind, q, 7 + i)
+    elif _tr is not None and kind[0] in _tr.PRO_TRANSITIONS and BI > 0:
+        if q < 6:
+            img = _tr.apply(img, kind, q, i, bi=BI, frg=FRG, ks=KS, duration=6)
     if i + 1 < len(SEGS) and not s["intro"]:                          # the last 2 frames before a cut lean into it (not in the calm intro)
         left = CUTF[i + 1] - n
         if left in (1, 2) and (KZ > 0 or FRG > 0):
@@ -584,21 +652,79 @@ def render_frame(n, store):
             img = impact_burst(img, i, n)                              # kill accents: radial burst + split (vertical: inside the window)
         img, inv = impact_rays(img, i, n)                              # light rays, inverted frame (the whole canvas)
 
-    # bloom, wide glow, saturation, grade, vignette
-    if BLM > 0 or WGLOW > 0:
-        small = cv2.resize(img, (W // 8, H // 8), interpolation=cv2.INTER_AREA)
-        if BLM > 0:
-            bloom = cv2.GaussianBlur(np.maximum(small - 0.60, 0), (0, 0), 7)
-            img += cv2.resize(bloom, (W, H), interpolation=cv2.INTER_LINEAR) * np.float32((0.16 if s["intro"] else 0.09) * BLM)
-        if WGLOW > 0:                                                  # LOOK wide_glow: a wide soft halo round the bright areas
-            wide = cv2.GaussianBlur(np.maximum(small - 0.40, 0), (0, 0), 17.5)
-            img += cv2.resize(wide, (W, H), interpolation=cv2.INTER_LINEAR) * np.float32(0.05 * WGLOW)
+    # Modular VFX & AI plugins (no-op when PL_ON is False -> byte-identical legacy output)
+    if PL_ON and _vfx is not None:
+        if not frame.VERT:
+            img = _apply_kill_vfx(img, i, n, inside_window=False)
+        elif PL.get("glitch"):
+            # On vertical frames, glitch acts on the whole canvas cleanly
+            gl = PL["glitch"]
+            gl_cfg = gl if isinstance(gl, dict) else {"strength": float(gl), "levels": (2, 3), "frames": 4, "scanlines": 0.12}
+            dur = int(gl_cfg.get("frames", 4))
+            for (_k, lv), nk in zip(s["kills"], KILLF[i]):
+                qk = n - nk
+                if 0 <= qk < dur and lv in tuple(gl_cfg.get("levels", (2, 3))):
+                    img = _vfx.glitch_fx(img, n, strength=float(gl_cfg.get("strength", 1.0)) * ((1.0 - qk / float(dur)) ** 1.5),
+                                         scanlines=float(gl_cfg.get("scanlines", 0.0)), ks=KS)
+        if abs(PL.get("optics_warp", 0.0)) > 1e-4:
+            img = _vfx.optics_distortion(img, float(PL["optics_warp"]))
+        if PL.get("prism_ca", 0.0) > 0:
+            kill_boost = 1.0 + sum(0.8 * math.exp(-(n - nk) / 4.5) for nk in KILLF[i] if 0 <= n - nk < 16)
+            img = _vfx.prism_ca(img, float(PL["prism_ca"]) * kill_boost)
+        if PL.get("ghost_trail", 0.0) > 0 and GHOST_BUF is not None:
+            active_g = in_slowmo or any(0 <= n - nk < 12 for nk in KILLF[i])
+            img = GHOST_BUF.apply(img, n, strength=float(PL["ghost_trail"]), active=active_g)
+        if PL.get("depth_bokeh", 0.0) > 0 and _ai is not None and in_slowmo:
+            img = _ai.apply_depth_bokeh(img, float(PL["depth_bokeh"]), cache_key=(s["clip"], n))
+        elif PL.get("selective_focus", 0.0) > 0 and in_slowmo:
+            img = _vfx.selective_focus(img, float(PL["selective_focus"]))
+        if PL.get("anamorphic_flare", 0.0) > 0:
+            flare_boost = 1.0 + sum(1.25 * math.exp(-(n - nk) / 4.0) for nk in KILLF[i] if 0 <= n - nk < 14)
+            img = _vfx.anamorphic_flare(img, float(PL["anamorphic_flare"]), boost=flare_boost)
+        if PL.get("deep_glow"):
+            dg = PL["deep_glow"]
+            dg_cfg = dg if isinstance(dg, dict) else {"strength": float(dg), "threshold": 0.45, "color": "white"}
+            dg_boost = 1.0 + sum(0.85 * math.exp(-(n - nk) / 4.5) for nk in KILLF[i] if 0 <= n - nk < 14)
+            img = _vfx.deep_glow(img, strength=float(dg_cfg.get("strength", 1.0)),
+                                 threshold=float(dg_cfg.get("threshold", 0.45)),
+                                 color=dg_cfg.get("color", "white"), boost=dg_boost)
+        if PL.get("clarity", 0.0) > 0:
+            img = _vfx.clarity(img, float(PL["clarity"]))
+
+    # bloom, wide glow, 35mm halation (fused on CUDA GPU when available), saturation, grade, 3D LUT, vignette
+    HAL = float(PL.get("halation", 0.0)) if PL_ON else 0.0
+    if BLM > 0 or WGLOW > 0 or HAL > 0:
+        b_gain = 0.16 if s["intro"] else 0.09
+        gpu_res = CUDA_OPS.bloom_and_halation(img, bloom=BLM, bloom_gain=b_gain, wide_glow=WGLOW, halation=HAL) if CUDA_OPS is not None else None
+        if gpu_res is not None:
+            img = gpu_res
+        else:
+            if BLM > 0 or WGLOW > 0:
+                small = cv2.resize(img, (W // 8, H // 8), interpolation=cv2.INTER_AREA)
+                if BLM > 0:
+                    bloom = cv2.GaussianBlur(np.maximum(small - 0.60, 0), (0, 0), 7)
+                    img += cv2.resize(bloom, (W, H), interpolation=cv2.INTER_LINEAR) * np.float32(b_gain * BLM)
+                if WGLOW > 0:                                                  # LOOK wide_glow: a wide soft halo round the bright areas
+                    wide = cv2.GaussianBlur(np.maximum(small - 0.40, 0), (0, 0), 17.5)
+                    img += cv2.resize(wide, (W, H), interpolation=cv2.INTER_LINEAR) * np.float32(0.05 * WGLOW)
+            if HAL > 0 and _vfx is not None:
+                img = _vfx.halation(img, HAL)
     if SAT > 0:
         lum = (0.2126 * img[:, :, 0] + 0.7152 * img[:, :, 1] + 0.0722 * img[:, :, 2])[:, :, None]
         img = lum + (img - lum) * np.float32(1 + 0.10 * SAT if s["intro"] else 1 + 0.20 * SAT)
     if GRADE != "neutral":
         img = opts.grade_rgb(img, GRADE)
+    if PL_ON and _vfx is not None and PL.get("lut"):
+        img = _vfx.apply_cube_lut(img, PL["lut"], float(PL.get("lut_amount", 1.0)))
     img *= VIG_INTRO if s["intro"] else VIG
+    # HUD / Reactive overlays (applied after grade so colors stay clean & legible, before fades)
+    if PL_ON and _ov is not None:
+        if PL.get("hitmarker_fx"):
+            img = _ov.draw_hitmarker(img, n, ALLKF, PL["hitmarker_fx"], is_vertical=frame.VERT)
+        if PL.get("kill_counter"):
+            img = _ov.draw_kill_counter(img, n, ALLKF, PL["kill_counter"], is_vertical=frame.VERT)
+        if PL.get("audio_bars"):
+            img = _ov.draw_audio_bars(img, n, ALLKF, BUMPF, PL["audio_bars"], is_vertical=frame.VERT)
     if s["tin"][0] == "fade" and r < s["r0"] + 0.9 and LUMA_IN is None:    # the video opens from black
         img *= np.float32(T.ease((r - s["r0"]) / 0.9) ** GAMMA)
     idx = np.clip(img * 4095.0, 0, 4095).astype(np.uint16)
@@ -625,11 +751,17 @@ def render_frame(n, store):
 
 
 def encoder(path):
+    if gpu_accel is not None:
+        vargs = gpu_accel.video_encoder_args(FF, quality="master")
+    else:
+        preset = os.environ.get("ENCODE_PRESET", "medium" if os.environ.get("FAST_RENDER") == "1" else "slow")
+        vargs = ["-c:v", "libx264", "-preset", preset, "-crf", "14", "-g", "60",
+                 "-x264-params", "aq-mode=3:aq-strength=0.9", "-colorspace", "bt709",
+                 "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     return subprocess.Popen(
         [FF, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(T.FPS), "-i", "-",
          "-vf", "unsharp=5:5:0.55:5:5:0.0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-g", "60", "-x264-params", "aq-mode=3:aq-strength=0.9", "-colorspace", "bt709", "-color_primaries", "bt709",
-         "-color_trc", "bt709", "-color_range", "tv", path], stdin=subprocess.PIPE)
+         *vargs, path], stdin=subprocess.PIPE)
 
 
 if __name__ == "__main__":

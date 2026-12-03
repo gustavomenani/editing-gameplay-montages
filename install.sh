@@ -77,11 +77,14 @@ esac
 if [ -n "$GIT" ] && [ "$NO_WINDOWS" = 0 ]; then
   ok "Git for Windows com Git Bash: $("$GIT" --version) (bash $BASH_VERSION)"
 elif [ -n "$GIT" ]; then
-  aviso "este não é o Git Bash do Windows ($(uname -s)): a skill foi feita e testada para Windows com o Git Bash."
+  ok "Linux / macOS / Colab detectado ($(uname -s)): $("$GIT" --version) (bash $BASH_VERSION)"
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    ok "GPU NVIDIA CUDA detectada: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)"
+  fi
 else
-  falta "Git for Windows (traz o Git Bash, que roda os scripts .sh da skill)"
-  linha "winget install --id Git.Git -e"
-  FALTAM+=("Git for Windows"); CMDS+=("Git.Git|Git for Windows")
+  falta "Git não encontrado"
+  [ "$NO_WINDOWS" = 0 ] && linha "winget install --id Git.Git -e" || linha "sudo apt-get install -y git"
+  FALTAM+=("Git"); CMDS+=("Git.Git|Git")
 fi
 
 # uv

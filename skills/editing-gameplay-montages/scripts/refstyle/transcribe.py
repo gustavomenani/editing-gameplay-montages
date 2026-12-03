@@ -48,7 +48,16 @@ PROMPT = ""                                   # set per song (or --prompt), e.g.
 LANG = a.lang or LANG
 PROMPT = a.prompt if a.prompt is not None else PROMPT
 
-model = WhisperModel(a.model, device="cpu", compute_type="int8", cpu_threads=10)
+import os
+_dev = os.environ.get("TORCH_DEVICE", "auto").strip().lower()
+if _dev == "auto":
+    try:
+        import torch
+        _dev = "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        _dev = "cpu"
+_ctype = "float16" if _dev == "cuda" else "int8"
+model = WhisperModel(a.model, device=_dev, compute_type=_ctype, cpu_threads=max(4, os.cpu_count() or 8))
 kw = dict(language=LANG, beam_size=5, word_timestamps=True, vad_filter=False,
           condition_on_previous_text=True, temperature=[0.0, 0.2, 0.4],
           initial_prompt=PROMPT or None)

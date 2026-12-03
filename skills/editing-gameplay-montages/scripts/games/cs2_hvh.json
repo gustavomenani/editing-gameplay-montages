@@ -1,0 +1,24 @@
+{
+  "game": "cs2_hvh",
+  "validated": false,
+  "frame": [1920, 1080],
+  "feed": {
+    "region": [1320, 40, 600, 420],
+    "row_h": 32,
+    "first_row_y": 68,
+    "row_pitch": 35,
+    "row_min_w": 135,
+    "align": "right",
+    "settle_frames": 10,
+    "own": {
+      "masks": [
+        {"name": "red outline", "hue": [[0, 6], [174, 179]], "s_min": 170, "v_min": 135, "min_px": 180}
+      ]
+    }
+  },
+  "weapon": {"region": [640, 320, 1280, 740]},
+  "ammo": {"region": [1680, 990, 220, 82], "digit_min": 185},
+  "review": {"action": [480, 240, 960, 540], "feed": [1320, 40, 600, 420]},
+  "lag": {"feed_frames": [2, 22], "likely": [4, 12], "typical": 7, "audio_frames": [-2, 6], "audio_typical": 1.5},
+  "notes": "CS2 HvH profile (gamesense/skeet, neverlose, fatality, astral). Differences vs stock cs2.json: (1) wider weapon region covering thirdperson camera + custom viewmodel FOV; (2) relaxed red-outline saturation/value thresholds for dark nightmode/custom-color HvH configs; (3) faster settle_frames (10) and shorter min feed_frames (2) for rapid SCAR-20/G3SG1 double-tap chains; (4) wallbangs and no-scope/thirdperson kills may have no visible muzzle flash — verify K via ammo counter step or audio/hitmarker and set k_checked=true on wallbang entries (never discard a clean HvH wallbang as hidden!). Check regions on a real clip first with: python kills_auto.py cs2_hvh --regions c1 500."
+}

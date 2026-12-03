@@ -27,22 +27,20 @@ Leave out every item the message or the folder already answers, and keep the use
 > 2. **Referência, o que mais faz diferença**: coloca na pasta um edit que você curtiu, baixado do TikTok ou do YouTube, vertical ou
 >    horizontal. Com ela eu copio os cortes, o ritmo, os efeitos e o texto, e o resultado fica muito mais perto do que você quer. Sem
 >    referência eu uso o meu estilo padrão e as opções abaixo.
-> 3. **Efeitos** (escolhe os que quiser, ou fala "padrão"):
+> 3. **Efeitos e Plugins Pro** (escolhe os que quiser, ou fala "padrão"):
+>    - pacote de plugins (`FX_PRESET`): `valorant_montage` (shockwave, halation 35mm, flares, edge glow, kill counter, reverb/sidechain), `cyberpunk_glitch`, `cinema_35mm`, `overdrive`, `esports_clean` ou padrão
 >    - intensidade geral: suave, padrão, intensa ou máxima
->    - transições: no ritmo das kills (o padrão: um corte logo antes de cada kill) ou no grave da música (menos cortes, mais fino)
->    - cor: natural, quente, fria, teal & orange, preto e branco ou vibrante; mais ou menos saturação e contraste
->    - vinheta, granulado de filme, brilho (glow), aberração cromática (RGB split): mais, menos ou sem
->    - nas kills: tremor, zoom e flash: mais, menos ou sem
->    - câmera lenta: mais ou menos; barras de cinema (só no horizontal)
-> 4. **Letra e capa**: quer a letra da música na tela, palavra por palavra no tempo da voz? Se quiser, cola a letra aqui. Quer capa?
-> 5. **As jogadas**: quais são as melhores, e qual você quer abrindo e fechando o vídeo? Tem alguma que não pode faltar ou que você não
->    curte?
-> 6. **A música**: qual arquivo, e se quiser, qual parte (por exemplo "o drop em 0:45"). **O jogo**: Valorant, CS2 ou outro?
+>    - transições: no ritmo das kills ou no grave; tipos pro (`optics_zoom`, `swish_pan`, `glitch_cut`, `spin_warp`, `shake_cut`, `flash_cut`, `luma_wipe`)
+>    - cor: natural, quente, fria, teal & orange, preto e branco, vibrante, `cyberpunk`, `valorant_neon`, `dark_moody`, `bleach_bypass`, `vintage_film`, `sunset_gold` (ou um arquivo LUT `.cube`)
+>    - IA & extras: texto atrás da arma (`text_behind_subject`), `depth_bokeh`, contador de kills, pack de SFX customizado (`sfx/`)
+> 4. **Letra e capa**: quer a letra da música na tela, palavra por palavra no tempo da voz (animação `scale_punch`, `glitch_in`, `extrude_3d`, `kinetic_slide`, `tracking_expand` ou `pop`)? Se quiser, cola a letra aqui. Quer capa?
+> 5. **Onde rodar**: no **PC local** ou no **Google Colab GPU** (T4/L4/A100 — 10x–20x mais rápido no RIFE, render NVENC e IA)?
+> 6. **As jogadas e a música**: quais são as melhores, qual abre e fecha o vídeo, qual arquivo de música (e qual parte, ex.: "drop em 0:45") e qual jogo (Valorant, CS2 ou outro)?
 >
 > Dicas para ficar top:
-> - **Clipes**: o ideal é 1920x1080 ou mais, a 60 fps ou mais (ShadowPlay, Outplayed, OBS, Medal), com uns segundos antes e depois de
->   cada jogada. Gravação crua de alguns minutos também serve, eu acho as kills. O vídeo sai sempre em 1080p a 60 fps, mesmo com clipes
->   em 4K.
+> - **Clipes**: o ideal é 1920x1080 ou mais, a 60 fps ou mais (ShadowPlay, Outplayed, OBS, Medal, HLAE), com uns segundos antes e depois de
+>   cada jogada. Gravação crua de alguns minutos também serve, eu acho as kills. A entrega final sai em **4K 60 fps com bitrate máximo** (3840x2160 horizontal / 2160x3840 vertical) priorizando sincronia musical exata (`SYNC = 2`).
+> - Para **CS2 HvH**, posso usar os sons oficiais das armas (Scout, SCAR-20, AWP, Deagle, R8, etc.) + skeet hitsound e headshot dink direto do `sourcesounds/csgo`!
 > - No vertical o gameplay fica inteiro numa janela sobre um fundo desfocado do próprio jogo: eu não corto a imagem para encher a tela,
 >   porque isso vira um zoom que borra o jogo.
 > - **Música** em boa qualidade: .flac, .wav ou .mp3 320k.
@@ -83,5 +81,5 @@ holds for Spanish or any other language the user wrote in.
 
 - Map every effect they named to a `LOOK` value (look-options.md) and write the answers plus the defaults you took into `LEIAME.md`.
 - Then ask nothing else. If something is still missing, take the default from SKILL.md and say in one line what you assumed.
-- If they answer with something the skill cannot build (a kill counter, a 3D transition, a text that is not the lyrics), say so
+- If they answer with something the skill cannot build (a full 3D camera flythrough, a mid-video song switch, or non-lyric subtitles), say so
   plainly and name the closest option; do not silently substitute and do not promise it for "later".

@@ -379,9 +379,21 @@ def place(buf, y, beat_end=None, beat_center=None):
 
 def sfx():
     buf = np.zeros((NS, 2), np.float32)
-    # risers: filtered noise that climbs in pitch and level and stops dead on a beat
-    # (in the house example: through the breakdown into the drop, and through the bullet time into the last kill)
-    for q in T.RISERS:
+    pack = None
+    try:
+        import plugins as _pl
+        from plugins import audio_fx as _afx
+        _sdir = (_pl.get(T).get("audio_fx") or {}).get("sfx_dir")
+        if _sdir:
+            pack = _afx.SfxPack(_sdir, FF)
+    except Exception:
+        pack = None
+    # risers: filtered noise (or custom sfx/riser/*) that climbs and stops dead on a beat
+    for idx_r, q in enumerate(T.RISERS):
+        if pack and "riser" in pack.samples:
+            _, arr, _ = pack.pick("riser", idx_r)
+            place(buf, (arr * np.float32(q["gain"] * 2.2)).astype(np.float32), beat_end=q["b"])
+            continue
         d = (q["b"] - q["a"]) * T.PER
         x = np.linspace(0, 1, int(d * SR))
         y = noise_sweep(d, lambda u, q=q: q["f0"] * (q["f1"] / q["f0"]) ** (u ** q["curve"]), q["width"], q["seed"])
@@ -389,21 +401,24 @@ def sfx():
         nc = int(q["cut"] * SR)
         env[-nc:] *= np.linspace(1, 0, nc)
         place(buf, y * (q["gain"] * env)[:, None].astype(np.float32), beat_end=q["b"])
-    # whooshes on the clip changes: the house style's whip / spin / zoom always; the reference style's blur-in cuts
-    # (bwhip / bzoom / broll) when T.WHOOSH_BLUR (gain) is set: measured on a reference edit, a 3-10 kHz swish 10-25 dB
-    # over the song at every cut. Centred on the cut's musical beat s["m0"] (the picture's cut is s["r0"], shown CUT_LEAD frames earlier)
+    # whooshes on the clip changes (or custom sfx/whoosh/*)
     wb = getattr(T, "WHOOSH_BLUR", 0.0)
+    pro_trans = ("bwhip", "bzoom", "broll", "optics_zoom", "swish_pan", "glitch_cut", "spin_warp", "shake_cut", "flash_cut", "luma_wipe")
     for j, s in enumerate(T.SEGS):
         kind = s["tin"][0]
         if kind in ("whip", "spin", "zoom"):
             gain, d = 0.085, 0.44
             dirn = s["tin"][2][0] if kind == "whip" else 0
             lo, hi = 700, 3400
-        elif wb and kind in ("bwhip", "bzoom", "broll"):
+        elif wb and kind in pro_trans:
             gain, d = wb, 0.36
-            dirn = s["tin"][2] if kind in ("bwhip", "broll") else 0
-            lo, hi = (900, 5200) if kind == "bzoom" else (650, 3800)
+            dirn = s["tin"][2] if kind in ("bwhip", "broll", "swish_pan", "spin_warp") and len(s["tin"]) > 2 else 0
+            lo, hi = (900, 5200) if kind in ("bzoom", "optics_zoom", "glitch_cut") else (650, 3800)
         else:
+            continue
+        if pack and "whoosh" in pack.samples:
+            _, arr, _ = pack.pick("whoosh", j)
+            place(buf, (arr * np.float32(gain * 1.8)).astype(np.float32), beat_center=s["m0"])
             continue
         x = np.linspace(0, 1, int(d * SR))
         y = noise_sweep(d, lambda q, lo=lo, hi=hi: lo * (hi / lo) ** (1 - abs(2 * q - 1.1) ** 1.5 if abs(2 * q - 1.1) < 1 else 0), 0.9, 10 + j)
@@ -413,14 +428,17 @@ def sfx():
             pan = 0.5 + 0.38 * dirn * (1 - 2 * x)
             y = np.stack([y[:, 0] * np.sqrt(1 - pan) * 1.41, y[:, 1] * np.sqrt(pan) * 1.41], 1)
         place(buf, y.astype(np.float32), beat_center=s["m0"])
-    # 808 sub drops (T.BOOMS = [dict(r=beat, gain=0.26), ...]: a sine gliding ~73 -> 35 Hz over ~1.2 s, hard attack; on
-    # the drop, the strongest snare, the mid-song bullet-time kill and the last kill). A little saturation adds
-    # harmonics, so speakers without sub bass still carry it.
-    for q in getattr(T, "BOOMS", []):
-        y = boom()
-        a = int(round((q["r"] - T.R0) * T.PER * SR))
+    # 808 sub drops (or custom sfx/boom/*)
+    for idx_b, q in enumerate(getattr(T, "BOOMS", [])):
+        if pack and "boom" in pack.samples:
+            _, y, onset = pack.pick("boom", idx_b)
+            a = int(round((q["r"] - T.R0) * T.PER * SR)) - onset
+        else:
+            y = boom()
+            a = int(round((q["r"] - T.R0) * T.PER * SR))
         s0, s1 = max(0, a), min(NS, a + len(y))
-        buf[s0:s1] += y[s0 - a:s1 - a] * np.float32(q["gain"])
+        if s1 > s0:
+            buf[s0:s1] += y[s0 - a:s1 - a] * np.float32(q["gain"])
     # a sub thump under every kill (T.KILL_THUMP = gain; level 2 and 3 kills hit harder): measured on a reference edit,
     # sub bass 15-50 dB over the song on its kill and cut hits. First sample on the kill's MUSICAL hit (s["hits"]), like the gunshot.
     kt = getattr(T, "KILL_THUMP", 0.0)
@@ -463,6 +481,15 @@ if __name__ == "__main__":
     m = music()
     g, rep = game()
     fx = sfx()
+    try:
+        import plugins as _pl
+        from plugins import audio_fx as _afx
+        _pl_cfg = _pl.get(T)
+        m, g, fx, _afx_notes = _afx.enhance_mix(m, g, fx, rep, T, _pl_cfg, FF)
+        if _afx_notes:
+            print("audio_fx plugins active:", ", ".join(_afx_notes), flush=True)
+    except ImportError:
+        pass
     # HEADROOM: mix.wav is written at 0.8 unless timeline.py sets another level (a loud song plus loud gunshots, thumps and
     # booms needs 0.5-0.7: HEADROOM = 0.5 in timeline.py); run.sh / deliver.sh / peakguard.py give it back with
     # volume = 1.18 / HEADROOM in front of the limiter (master_chain()). GAME_LEVEL = the gunshot level (0.60).
@@ -483,10 +510,9 @@ if __name__ == "__main__":
     # How sure is each gunshot? A placed shot has its onset sample on the hit sample by construction (placed_ms = 0); what can be
     # wrong is the onset that was found: "measured" = the shot's own clean onset, "donor" = the shot_from donor's own clean onset,
     # "clip offset" / "edit median" = a median offset, NOT verified.
-    n = {st: sum(1 for q in rep if q["state"] == st) for st in ("measured", "donor", "clip offset", "edit median", "muted", "silent")}
-    print("gunshots: %d placed on their own measured onset, %d on a donor shot's own onset; %d placed with their clip's usual offset and %d with the edit's "
-          "median offset because the shot itself does not stand out (can sit a frame or two off: NOT VERIFIED); %d kills without a gunshot (%d mute=True, %d not found)"
-          % (n["measured"], n["donor"], n["clip offset"], n["edit median"], n["muted"] + n["silent"], n["muted"], n["silent"]))
+    n = {st: sum(1 for q in rep if q["state"] == st) for st in ("measured", "donor", "cs_sfx", "clip offset", "edit median", "muted", "silent")}
+    print("gunshots: %d measured, %d donor, %d cs_sfx (studio CS WAV sample-exact); %d clip offset / %d edit median (NOT VERIFIED); %d silent (%d mute=True, %d not found)"
+          % (n["measured"], n["donor"], n["cs_sfx"], n["clip offset"], n["edit median"], n["muted"] + n["silent"], n["muted"], n["silent"]))
     for st, label in (("clip offset", "placed with the clip offset"), ("edit median", "placed with the edit median offset"),
                       ("muted", "no gunshot, mute=True"), ("silent", "no gunshot, none found")):
         ks = ["%g %s%s" % (q["beat"], q["clip"], " (%+.1f ms)" % q["onset_ms"] if q["onset_ms"] is not None else "") for q in rep if q["state"] == st]

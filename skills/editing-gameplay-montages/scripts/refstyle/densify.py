@@ -89,10 +89,17 @@ print(f"intervals shown at >=0.75x: {len(mot)}; travel per frame in output px, p
 print(f"plan: {n8} intervals at 8x, {n16} at 16x -> {len(need)} new sub-frames")
 if sys.argv[1] != "run":
     sys.exit()
+if not need:
+    print("done 0 (store already dense enough)")
+    sys.exit(0)
 
+from concurrent.futures import ThreadPoolExecutor
+io_workers = max(1, int(os.environ.get("RIFE_IO_WORKERS", "4")))
 rife = rifeutil.load()
 tween = rifeutil.Tween(rife)                         # no time steps near 0 or 1 (see rifeutil.Tween)
 cur, f0, f1 = None, None, None
+pool = ThreadPoolExecutor(max_workers=io_workers) if io_workers > 1 else None
+pending = []
 try:
     for q, (clip, j, s) in enumerate(sorted(need)):
         if cur != (clip, j):
@@ -100,10 +107,22 @@ try:
             f1 = cv2.cvtColor(cv2.imread(path(clip, (j + 1) * 16)), cv2.COLOR_BGR2RGB)
             cur = (clip, j)
         out = tween(f0, f1, s / 16.0, tag=(clip, j))
-        rifeutil.write_jpg(path(clip, j * 16 + s), cv2.cvtColor(out, cv2.COLOR_RGB2BGR))
+        p_out = path(clip, j * 16 + s)
+        bgr = cv2.cvtColor(out, cv2.COLOR_RGB2BGR)
+        if pool is not None:
+            if len(pending) >= io_workers * 4:
+                pending.pop(0).result()
+            pending.append(pool.submit(rifeutil.write_jpg, p_out, bgr))
+        else:
+            rifeutil.write_jpg(p_out, bgr)
         if q % 500 == 0:
             print(f"{q}/{len(need)}", flush=True)
+    for fut in pending:
+        fut.result()
 except KeyboardInterrupt:
     rifeutil.die("Stopped. What is in store/ is complete: run the same command again to continue from here.", 130)
+finally:
+    if pool is not None:
+        pool.shutdown(wait=True)
 print("done", len(need))
 rifeutil.finish()

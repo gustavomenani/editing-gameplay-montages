@@ -95,7 +95,7 @@ PUSH = 0.035                        # slow push-in of a take (S(push=...) overri
 
 # ---------------------------------------------------------------- segments
 def S(clip, a, kills=(), tin=("cut", 0.0), lag=2.0, view=(1.0, 0.0, 0.0), shutter=0.65, mute=False, voice=None,
-      stretch=False, push=None, intro=False, calm=False, white=None, shot_from=None, hits=None, m0=None):
+      stretch=False, push=None, intro=False, calm=False, white=None, shot_from=None, hits=None, m0=None, weapon=None):
     """One continuous take.
     a       anchors [(beat, source frame)], eased (TimeMap); FPB source frames per beat is real time. An anchor may carry
             its speed as a third number, (beat, source frame, speed): the map then has exactly that speed there (1 = real time)
@@ -121,7 +121,7 @@ def S(clip, a, kills=(), tin=("cut", 0.0), lag=2.0, view=(1.0, 0.0, 0.0), shutte
     assert len(lags) == max(1, len(kills))
     return dict(clip=clip, a=a, kills=list(kills), slow=None, skill=[], tin=tin, lag=lags, push=PUSH if push is None else push, bars=None,
                 voice=voice, stretch=stretch, mute=mute, view=view, shutter=shutter, intro=intro, calm=calm, white=white, shot_from=shot_from,
-                hits=[k for k, _ in kills] if hits is None else list(hits), m0=a[0][0] if m0 is None else m0)
+                weapon=weapon, hits=[k for k, _ in kills] if hits is None else list(hits), m0=a[0][0] if m0 is None else m0)
 
 
 SLOW_MAX = 1.6          # MAX_SPEED set: beats of slow motion after a shot; a longer take runs on at real time (opts: slow=..., slow=None = to the end)

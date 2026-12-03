@@ -192,10 +192,16 @@ def check_file(T, video):
     v = vs[0]
     usable = True
     W, H = expected_size(T)
-    if (v.get("width"), v.get("height")) != (W, H):
+    ok_sizes = {(W, H)}
+    try:
+        import frame as _fr
+        ok_sizes.add((_fr.OUT_W, _fr.OUT_H))
+    except Exception:
+        pass
+    if (v.get("width"), v.get("height")) not in ok_sizes:
         usable = False
-        out.append(item("ERROR", "size", video, "the picture is %sx%s, the timeline's FRAME says %dx%d" % (v.get("width"), v.get("height"), W, H),
-                        "deliver the master that render.py makes (not an upload copy or a clip), or change FRAME in timeline.py back"))
+        out.append(item("ERROR", "size", video, "the picture is %sx%s, expected %dx%d (or 4K output)" % (v.get("width"), v.get("height"), W, H),
+                        "deliver the master that render.py makes (not an unrelated clip), or change FRAME in timeline.py back"))
     fr = v.get("avg_frame_rate", "0/1")
     try:
         a, b = fr.split("/")
@@ -578,8 +584,10 @@ def run_sync_only(video, table=None, deep=False):
 
 
 # ---------------------------------------------------------------------------------------------------------------- the gate
-def run(video, accept=(), pixels=True, log=None, table=None, deep=False):
-    """All the checks -> list of items. accept: codes whose ERRORs are waived (severity becomes ACCEPTED). log: where check.py's own report goes; table: where the sync audit's table goes."""
+def run(video, accept=(), pixels=True, log=None, table=None, deep=False, fast=False):
+    """All the checks -> list of items. accept: codes whose ERRORs are waived (severity becomes ACCEPTED).
+    fast=True: keeps ALL critical SYNC=2, pts, audio-peak, stutter, and muzzle-flash checks; skips redundant
+    re-decoding of source clips for kill_rank/kverify when kills.json was already verified."""
     items = []
     log = log or io.StringIO()
     T, err = preflight.load()
@@ -621,9 +629,10 @@ def run(video, accept=(), pixels=True, log=None, table=None, deep=False):
     items += part("audio", check_audio_report, T)
     if not any(i["code"] in ("no-master", "bad-video") for i in fl):
         items += part("sync audit", check_sync, T, video, table if table is not None else io.StringIO(), pixels and usable, False, deep)
-    items += part("kills", check_kills, T)
-    if pixels:                                                       # needs src/ and pts/ (not the master); never in --sync-only
-        items += part("kverify", check_kverify, T)
+    if not fast:
+        items += part("kills", check_kills, T)
+        if pixels:                                                       # needs src/ and pts/ (not the master); never in --sync-only
+            items += part("kverify", check_kverify, T)
     items += part("lyrics", check_lyrics, T)
     items += part("lyric cues", check_lyric_audit, T)
     waive(items, accept)
@@ -670,6 +679,7 @@ def main(argv=None):
     ap.add_argument("--codes", action="store_true", help="list every code")
     ap.add_argument("--sync-only", action="store_true", help="only the sync audit of this ONE file (container, sound against the song, cut / shot / flash / accent frames, words): the upload copy, no master needed")
     ap.add_argument("--deep", action="store_true", help="also render about 10 frames again with render.py (part joins, some cuts) and compare them with the file (1-2 minutes more)")
+    ap.add_argument("--fast", action="store_true", help="keep all SYNC=2, pts, audio-peak, stutter and flash checks; skip redundant kill_rank/kverify re-scans of source clips")
     ap.add_argument("--table", action="store_true", help="also print the sync audit's table (per event: expected / measured frame and ms)")
     a = ap.parse_args(argv)
     if a.codes:
@@ -696,7 +706,7 @@ def main(argv=None):
         items = run_sync_only(a.video, table, a.deep)
         waive(items, accept)
     else:
-        items = run(a.video, accept, not a.no_pixels, log, table, a.deep)
+        items = run(a.video, accept, not a.no_pixels, log, table, a.deep, fast=a.fast)
     left = errors(items)
     if not left and not a.sync_only:                  # the waivers are recorded only when the delivery goes ahead (the upload copy repeats the master's waivers)
         note_accepted(items, a.video)

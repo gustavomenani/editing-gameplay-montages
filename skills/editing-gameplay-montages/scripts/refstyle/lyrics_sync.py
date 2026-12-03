@@ -78,11 +78,17 @@ if not a.stem_only:
 exe = ".exe" if os.name == "nt" else ""
 sep = a.sep or os.environ.get("VENV_SEP") or os.path.join("venv_sep", "Scripts" if os.name == "nt" else "bin", "python" + exe)
 if not os.path.isfile(sep):
-    sys.exit("lyrics_sync.py: the separation venv is not at %s. Make it once (about 0.6 GB with CPU torch; Python 3.11):\n"
-             "  uv venv --python 3.11 venv_sep\n"
-             "  uv pip install --python %s -r requirements_sep.txt\n"
-             "or point --sep / $VENV_SEP at an existing one (torch, torchaudio, demucs, soundfile)."
-             % (sep, os.path.join("venv_sep", "Scripts", "python" + exe)))
+    # On Google Colab / unified CUDA environments, demucs + torchaudio live directly in sys.executable
+    _probe = subprocess.run([sys.executable, "-c", "import torch, torchaudio, demucs, soundfile"], capture_output=True)
+    if _probe.returncode == 0:
+        sep = sys.executable
+    else:
+        sys.exit("lyrics_sync.py: the separation venv is not at %s. Make it once (about 0.6 GB with CPU torch; Python 3.11):\n"
+                 "  uv venv --python 3.11 venv_sep\n"
+                 "  uv pip install --python %s -r requirements_sep.txt\n"
+                 "or install torch/torchaudio/demucs/soundfile into the active Python (Google Colab does this in 1 cell), "
+                 "or point --sep / $VENV_SEP at an existing one."
+                 % (sep, os.path.join("venv_sep", "Scripts" if os.name == "nt" else "bin", "python" + exe)))
 
 
 def run(cmd, what):

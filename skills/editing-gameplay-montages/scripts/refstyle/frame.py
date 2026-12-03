@@ -30,6 +30,12 @@ def use(name):
     g["FRAME"] = name
     g["VERT"] = v = name == "vertical"
     g["W"], g["H"] = (1080, 1920) if v else (1920, 1080)
+    # Final delivery resolution: defaults to TRUE 4K 60fps (3840x2160 horizontal / 2160x3840 vertical)
+    # so YouTube / TikTok unlock maximum VP9/AV1 bitrate without compression artifacts.
+    # Set OUTPUT_RES = "1080p" in timeline.py only if explicitly requested.
+    res = _timeline_output_res()
+    g["OUTPUT_RES"] = res
+    g["OUT_W"], g["OUT_H"] = ((2160, 3840) if v else (3840, 2160)) if res == "4k" else (g["W"], g["H"])
     g["WIN_W"], g["WIN_H"] = (1080, 608) if v else (1920, 1080)          # the 16:9 gameplay: 1080 x 607.5
     g["WIN_Y"] = (g["H"] - g["WIN_H"]) // 2
     g["WIN_R"] = 24                                                      # corner radius of the window (vertical)
@@ -38,6 +44,15 @@ def use(name):
     g["WORD_MAXW"] = int(round(0.70 * g["W"]))
     g["KS"] = g["W"] / 1920.0
     g["WORD_BAND"] = (g["WIN_Y"], g["WIN_Y"] + g["WIN_H"])              # rows the words and the motion checks live in
+
+
+def _timeline_output_res():
+    try:
+        import timeline as T
+        val = str(getattr(T, "OUTPUT_RES", "4k")).strip().lower()
+        return "1080p" if val in ("1080", "1080p", "fhd") else "4k"
+    except Exception:
+        return "4k"
 
 
 def _timeline_frame():

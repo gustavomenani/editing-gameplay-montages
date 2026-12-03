@@ -12,6 +12,7 @@ Resumable: stop it any time (Ctrl+C, closing the window, a crash) and run the sa
 ever stored whole (rifeutil.write_jpg), so what is in store/ is finished work. Without a usable Vulkan GPU it stops with
 a message (rifeutil.py: RIFE_GPU=-1 runs on the CPU, 15 times slower)."""
 import os, sys, time, json, glob, shutil
+from concurrent.futures import ThreadPoolExecutor
 import preflight
 import numpy as np
 import cv2
@@ -22,14 +23,22 @@ CHUNK = 96
 MB = 0.38           # one stored sub-frame, MB (1344 px wide crop; ranges.py scales it for a wider store)
 DUP = 0.20          # change (see motion) below which a frame is a copy of its predecessor: the two recording
                     # duplicates of the house example measured 0.10 and 0.14, the stillest real pause of the aim 0.32
+IO_WORKERS = max(1, int(os.environ.get("RIFE_IO_WORKERS", "4")))
 
 
 def path(clip, key):
     return f"store/{clip}/{key:08d}.jpg"
 
 
-def save(clip, key, rgb):
-    rifeutil.write_jpg(path(clip, key), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+def save(clip, key, rgb, pool=None, pending=None):
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    p = path(clip, key)
+    if pool is not None and pending is not None:
+        if len(pending) >= IO_WORKERS * 4:
+            pending.pop(0).result()
+        pending.append(pool.submit(rifeutil.write_jpg, p, bgr))
+    else:
+        rifeutil.write_jpg(p, bgr)
 
 
 def motion(a, b):
@@ -90,26 +99,29 @@ def run(clip, t0, t1, factor, rife, log):
             t = (q - prv[q] + s / 16) / (nxt[q] - prv[q])
             return fr[prv[q]] if t == 0 else tween(fr[prv[q]], fr[nxt[q]], t, tag=(clip, off + prv[q], off + nxt[q]))
 
-        for j in range(n, m):
-            for s in range(0, 16, step):
-                k = j * 16 + s
-                if os.path.exists(path(clip, k)):
-                    continue
-                save(clip, k, sub(j - off, s))
+        pool = ThreadPoolExecutor(max_workers=IO_WORKERS) if IO_WORKERS > 1 else None
+        pending = []
+        try:
+            for j in range(n, m):
+                for s in range(0, 16, step):
+                    k = j * 16 + s
+                    if os.path.exists(path(clip, k)):
+                        continue
+                    save(clip, k, sub(j - off, s), pool, pending)
+                    made += 1
+            if boundary and n > 0:
+                for s in range(1, 16):
+                    k = (n - 1) * 16 + s
+                    if os.path.exists(path(clip, k)):
+                        save(clip, k, sub(0, s), pool, pending)
+            if not os.path.exists(path(clip, m * 16)):
+                save(clip, m * 16, sub(m - off, 0), pool, pending)
                 made += 1
-        # the interval that straddles the chunk boundary: frame n-1 belongs to the previous chunk, so its sub-frames were
-        # already written there - from this same duplicate pair when that chunk could not see the run's real successor (the
-        # end of a range or of the clip is one frame further on), from an older build where this repair did not exist, or
-        # from a range that simply started here. Rebuild every in-between of that frame that is in the store from the real
-        # neighbours; after the usual lookahead they are the same pictures, so this only ever removes a hold.
-        if boundary and n > 0:
-            for s in range(1, 16):
-                k = (n - 1) * 16 + s
-                if os.path.exists(path(clip, k)):
-                    save(clip, k, sub(0, s))
-        if not os.path.exists(path(clip, m * 16)):
-            save(clip, m * 16, sub(m - off, 0))
-            made += 1
+            for fut in pending:
+                fut.result()
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True)
         n = m
         print(f"    {clip}: frame {n} of {b}, {made} sub-frames written, {made / max(1e-9, time.time() - t_run):.1f} per second", flush=True)
     return a, b, made, fixed

@@ -47,16 +47,28 @@ def tail(text, n=300):
 def check_python():
     v = sys.version_info
     venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
-    where = ("venv: " + sys.prefix) if venv else "fora de um venv: " + sys.executable
-    if (v.major, v.minor) == (3, 11):
+    in_colab = "COLAB_GPU" in os.environ or (os.name != "nt" and os.path.isdir("/content"))
+    where = ("Colab: " + sys.executable) if in_colab else (("venv: " + sys.prefix) if venv else "fora de um venv: " + sys.executable)
+    if in_colab and v.major == 3 and v.minor >= 10:
+        add("OK", f"Python {v.major}.{v.minor}.{v.micro} ({where})")
+    elif (v.major, v.minor) == (3, 11):
         if venv:
             add("OK", f"Python {v.major}.{v.minor}.{v.micro} ({where})")
         else:
             add("AVISO", f"Python {v.major}.{v.minor}.{v.micro}, mas {where}",
                 "este não parece ser o Python do projeto: rode com PY=./venv311/Scripts/python (pipeline.md, Setup)")
     else:
-        add("AVISO", f"Python {v.major}.{v.minor}.{v.micro} ({where}); o binding do RIFE só tem pacotes para o 3.11",
-            "crie o venv com o 3.11:  " + FIX_VENV)
+        has_cuda = False
+        try:
+            import torch
+            has_cuda = torch.cuda.is_available()
+        except Exception:
+            pass
+        if has_cuda and v.major == 3 and v.minor >= 10:
+            add("OK", f"Python {v.major}.{v.minor}.{v.micro} com PyTorch CUDA ({where})")
+        else:
+            add("AVISO", f"Python {v.major}.{v.minor}.{v.micro} ({where}); o binding Vulkan do RIFE só tem pacotes para o 3.11 (CUDA PyTorch aceita 3.10+)",
+                "crie o venv com o 3.11:  " + FIX_VENV)
 
 
 def pins():
@@ -83,9 +95,18 @@ def dist_version(names):
 def check_packages():
     pin = pins()
     missing = []
+    has_cuda = False
+    try:
+        import torch
+        if torch.cuda.is_available():
+            has_cuda = True
+            props = torch.cuda.get_device_properties(0)
+            add("OK", f"PyTorch CUDA {torch.__version__} ({props.name}, {props.total_memory / 2**30:.1f} GB VRAM)")
+    except Exception:
+        pass
     for label, module, dists, always in (("numpy", "numpy", ["numpy"], True), ("cv2 (OpenCV)", "cv2", ["opencv-python", "opencv-python-headless"], True),
                                          ("scipy", "scipy", ["scipy"], True), ("PIL (Pillow)", "PIL", ["pillow"], True),
-                                         ("rife-ncnn-vulkan-python", "rife_ncnn_vulkan_python", ["rife-ncnn-vulkan-python-tntwise"], True)):
+                                         ("rife-ncnn-vulkan-python", "rife_ncnn_vulkan_python", ["rife-ncnn-vulkan-python-tntwise"], not has_cuda)):
         ver = dist_version(dists)
         try:
             if module == "rife_ncnn_vulkan_python":
@@ -97,11 +118,14 @@ def check_packages():
         except Exception as e:                                          # ImportError, DLL load failed, versão do numpy incompatível...
             ok, err = False, "não instalado" if isinstance(e, ModuleNotFoundError) else f"{type(e).__name__}: {tail(str(e), 160)}"
         if not ok:
+            if not always:
+                add("OK", f"pacote {label}: opcional (PyTorch CUDA ativo para RIFE)")
+                continue
             missing.append(label)
             add("FALTA", f"pacote {label}: {err}", "instale os pacotes no venv do projeto:  " + FIX_PIP + "  (Python 3.11)")
             continue
         want = pin.get(dists[0])
-        if want and ver and ver != want:
+        if want and ver and ver != want and not has_cuda:
             add("AVISO", f"pacote {label} {ver} (a skill foi testada com {want})", "para a versão testada:  " + FIX_PIP)
         else:
             add("OK", f"pacote {label} {ver or '?'}")
@@ -172,12 +196,25 @@ def model_candidates():
 
 
 def check_model():
-    """-> caminho absoluto da pasta do modelo, ou None. Mesmas regras de rifeutil.model_dir, sem encerrar o processo."""
+    """-> caminho absoluto da pasta do modelo, ou None. Aceita ncnn (flownet.bin) ou PyTorch CUDA (flownet.pkl / auto-download)."""
+    has_cuda = False
+    try:
+        import torch
+        has_cuda = torch.cuda.is_available()
+    except Exception:
+        pass
     env, cands = model_candidates()
     for c in cands:
         if os.path.exists(os.path.join(c, "flownet.bin")):
             break
     else:
+        if has_cuda:
+            pkl = next((os.path.join(c, "flownet.pkl") for c in cands if os.path.exists(os.path.join(c, "flownet.pkl"))), None)
+            if pkl:
+                add("OK", f"modelo do RIFE CUDA: {os.path.abspath(pkl)}")
+                return os.path.dirname(os.path.abspath(pkl))
+            add("OK", "modelo do RIFE CUDA: será baixado automaticamente (flownet.pkl v4.25) na primeira execução")
+            return ""
         if env:
             add("FALTA", f"RIFE_MODEL={env} não tem flownet.bin", f"RIFE_MODEL deve ser a própria pasta do modelo (.../models/{MODEL}); apague a variável para usar ./models/{MODEL}", "RIFE_MODEL inválido")
         else:
@@ -207,7 +244,8 @@ CHILD = "--rife-filho"
 def child_main(model):
     """Roda no processo filho: carrega o RIFE, faz UMA interpolação 1920x1080 e imprime uma linha JSON."""
     sys.path.insert(0, HERE)
-    os.environ["RIFE_MODEL"] = model
+    if model and os.path.isdir(model):
+        os.environ["RIFE_MODEL"] = model
     import numpy as np
     import rifeutil
     t0 = time.time()
@@ -229,16 +267,22 @@ def child_main(model):
 
 
 def check_rife(model):
-    if model is None:
+    has_cuda = False
+    try:
+        import torch
+        has_cuda = torch.cuda.is_available()
+    except Exception:
+        pass
+    if model is None and not has_cuda:
         add("FALTA", "teste do RIFE não feito: sem a pasta do modelo")
         return
-    if importlib.util.find_spec("rife_ncnn_vulkan_python") is None or importlib.util.find_spec("numpy") is None:
+    if (importlib.util.find_spec("rife_ncnn_vulkan_python") is None and not has_cuda) or importlib.util.find_spec("numpy") is None:
         add("FALTA", "teste do RIFE não feito: pacotes faltando (acima)")
         return
     gpu = os.environ.get("RIFE_GPU", "0").strip() or "0"
     t0 = time.time()
     try:
-        r = subprocess.run([sys.executable, os.path.abspath(__file__), CHILD, model], capture_output=True, text=True, timeout=300,
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), CHILD, model or "models/rife-v4.25"], capture_output=True, text=True, timeout=300,
                            encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         add("FALTA", f"o RIFE não respondeu em 300 s (RIFE_GPU={gpu}): driver de vídeo travado?",
@@ -300,16 +344,26 @@ def check_rife(model):
 
 # ---------------------------------------------------------------- fonte, disco, pasta
 def check_font(folder):
-    cands = [os.environ.get("IMPACT_FONT") or "", os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "impact.ttf"),
-             os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", "impact.ttf")]
+    cands = [
+        os.environ.get("IMPACT_FONT") or "",
+        os.path.join(folder, "fonts", "Anton-Regular.ttf"),
+        os.path.join(folder, "fonts", "BebasNeue-Regular.ttf"),
+        os.path.join(folder, "fonts", "impact.ttf"),
+        os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "impact.ttf"),
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", "impact.ttf"),
+        "/usr/share/fonts/truetype/msttcorefonts/Impact.ttf",
+        "/usr/share/fonts/truetype/msttcorefonts/impact.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ]
     hit = next((c for c in cands if c and os.path.isfile(c)), None)
     if hit:
-        add("OK", f"fonte Impact: {hit}")
+        add("OK", f"fonte para texto/letra: {hit}")
         return
     ref = os.path.exists(os.path.join(folder, "textfx.py"))
-    add("FALTA" if ref else "AVISO", "fonte Impact não encontrada" + (" (este projeto é do estilo da referência: as palavras da letra usam a Impact)" if ref else
+    add("FALTA" if ref else "AVISO", "fonte pesada para letra não encontrada" + (" (este projeto é do estilo da referência: as palavras da letra precisam de fonte .ttf)" if ref else
         " (só o estilo da referência, com as palavras da letra, precisa dela)"),
-        "instale a Impact (vem com o Windows: Configurações > Personalização > Fontes), ou aponte IMPACT_FONT para o .ttf de outra fonte pesada e condensada")
+        "instale a Impact (Windows), rode o setup de fontes do Colab (Anton / Bebas Neue), ou aponte IMPACT_FONT para um .ttf")
 
 
 def check_disk(folder):

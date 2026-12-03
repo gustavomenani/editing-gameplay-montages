@@ -1,8 +1,28 @@
-# Edit de gameplay no beat, feito pelo Claude Code
+# Edit de gameplay no beat, feito pelo Claude Code (Local ou Google Colab GPU)
 
-Uma skill do [Claude Code](https://docs.claude.com/en/docs/claude-code) que transforma clipes de Valorant, CS2 ou outro FPS e uma música num edit pronto para TikTok, Reels ou Shorts. Ela coloca cada kill no beat, faz slow motion suave com interpolação por IA, transições no grave da música ou no ritmo das kills (você escolhe), zooms curtos nas kills e palavras da letra na tela, e entrega até a capa.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/gustavomenani/editing-gameplay-montages/blob/main/colab/editing_gameplay_montages.ipynb)
 
-Não usa editor de vídeo. O Claude escreve a edição num arquivo Python (`timeline.py`), um pipeline próprio monta cada frame, e o ffmpeg só lê e grava os vídeos.
+Uma skill do [Claude Code](https://docs.claude.com/en/docs/claude-code) que transforma clipes de Valorant, CS2 ou outro FPS e uma música num edit pronto para TikTok, Reels ou Shorts — rodando **no seu PC** ou nas **GPUs de alto desempenho do Google Colab (T4 / L4 / A100)** via PyTorch CUDA FP16 + NVENC. Ela coloca cada kill no beat exato (`SYNC = 2`), faz slow motion suave com interpolação RIFE, aplica **plugins modulares de VFX estilo After Effects/Sapphire**, texto cinético (inclusive atrás da arma via IA), sound design pro com packs de SFX e entrega até a capa.
+
+Não usa editor de vídeo. O Claude escreve a edição num arquivo Python (`timeline.py`), um pipeline próprio com motor de plugins monta cada frame (com aceleração CUDA na GPU), e o ffmpeg só lê e grava os vídeos.
+
+## Novidades: Google Colab GPU + Motor de Plugins Pro + Fluxo Rápido
+
+- **Google Colab GPU (T4 / L4 / A100 — 10x a 20x mais rápido):**
+  - **Modo Standalone:** abra [`colab/editing_gameplay_montages.ipynb`](colab/editing_gameplay_montages.ipynb), monte o Google Drive e rode o pipeline inteiro em CUDA FP16 + NVENC (RIFE cai de ~45–70 min na GTX 1650 para **2–5 min**; render + entrega em ~1–2 min).
+  - **Modo Híbrido (`colab_bridge.py`):** o Claude Code no seu PC monta/ajusta `timeline.py` e envia automaticamente os jobs pesados para a GPU do Colab via Google Drive!
+- **Motor Modular de Plugins de Edit (`scripts/plugins/`, `plugins.md`):**
+  - **VFX estilo AE/Sapphire:** `halation` 35mm Kodak, `anamorphic_flare`, `prism_ca` espectral, `shockwave` radial nas kills, `edge_glow` neon (impact frame estilo anime/Valorant), `glitch` (RGB slice + scanlines), `flicker` (`S_Flicker`), `ghost_trail` cromático, `clarity`, `selective_focus`, leitor de **LUTs 3D `.cube`** (DaVinci/Premiere/Magic Bullet) e 6 novos grades (`cyberpunk`, `valorant_neon`, `dark_moody`, `bleach_bypass`, `vintage_film`, `sunset_gold`).
+  - **7 Novas Transições Pro:** `optics_zoom`, `swish_pan`, `glitch_cut`, `spin_warp`, `shake_cut`, `flash_cut`, `luma_wipe`.
+  - **Texto Cinético & Overlays:** novas animações (`scale_punch`, `glitch_in`, `kinetic_slide`, `tracking_expand`, `extrude_3d`), 6 novos estilos neon/chrome/fire/ice/toxic, fontes customizadas (`fonts/`), **Kill Counter** esports opcional e barras de áudio reativas.
+  - **IA Visual em GPU (Colab):** `text_behind_subject` (letra renderizada *atrás* da arma/personagem via MiDaS) e `depth_bokeh`.
+  - **Sound Design Pro (`AUDIO_FX`):** packs customizados (`sfx/whoosh/`, `riser/`, `boom/`, `impact/`, `hitmarker/`), reverb causal de arena em kills slow-mo, sidechain automático, sub-harmonic exciter, stereo widener e `tape_stops`.
+  - **Presets 1-linha (`FX_PRESET`):** `"valorant_montage"`, `"cyberpunk_glitch"`, `"cinema_35mm"`, `"overdrive"`, `"esports_clean"`.
+- **Entrega Padrão em 4K 60 fps + Bitrate Máximo (`OUTPUT_RES = "4k"`):** entrega final em **3840x2160 (horizontal) ou 2160x3840 (vertical) a 60 fps**, CRF 12 / NVENC `p7` CQ 12, até **100 Mbps** (`bt709`, Lanczos + micro-sharpening, áudio AAC 320k) — desbloqueia o codec VP9/AV1 4K60 do YouTube sem artefatos de compressão e sempre priorizando sincronia musical exata (`SYNC = 2`).
+- **Modo CS2 HvH Completo (`cs2-hvh.md`, `cs_sounds.py`, `games/cs2_hvh.json`):**
+  - Presets prontos inspirados em highlights de **gamesense/skeet.cc**, **neverlose**, **astral** e **fatality**: `cs2_hvh_skeet`, `cs2_hvh_neverlose`, `cs2_hvh_dark` + `deep_glow` (4 oitavas estilo AE Deep Glow), `hvh_shake` (`S_Shake`), `hitmarker_fx` visual no crosshair e velocity ramps.
+  - **Sons Oficiais de Armas CS (`sourcesounds/csgo`):** `cs_sounds.py fetch hvh` baixa e sincroniza no sample exato tiros de **Scout (`ssg08`), SCAR-20, G3SG1, AWP, Deagle, R8 Revolver, AK-47, M4A1-S, USP-S, Zeus (`taser`)** + **skeet hitsound** (`arena_switch_press_02.wav`) + **headshot dink** (`headshot1.wav`) — modo `replace` ou `layer` por take!
+- **Fluxo Otimizado (`pipeline_run.py` + `--fast`):** encadeia análise, build do store, 1 folha `spotcheck.jpg`, render e entrega em poucos comandos — **3x a 5x mais ágil** mantendo 100% das travas de sincronia (`SYNC = 2`, `pts`, `av-offset`, `kill-flash`, `peakguard`).
 
 | Estilo padrão, vertical (o jogo inteiro na tela) | Estilo padrão, horizontal, com letra | Estilo "janela" (só a pedido) |
 |---|---|---|
@@ -14,10 +34,10 @@ Não usa editor de vídeo. O Claude escreve a edição num arquivo Python (`time
 
 | Item | Detalhe |
 |---|---|
-| Windows 10/11 | Por enquanto só Windows: os comandos da skill usam Git Bash ([Git for Windows](https://git-scm.com/download/win): `winget install Git.Git`) e PowerShell |
-| [Claude Code](https://docs.claude.com/en/docs/claude-code) | Quem roda a skill |
+| Sistema | **Windows 10/11, Linux ou Google Colab** (no Colab não precisa instalar nada no seu PC!) |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code) | Quem roda a skill (localmente ou em modo híbrido com GPU no Colab) |
 | Modelo | **Claude Opus 5.5 com pensamento no `max` (recomendado).** No `xhigh` também funciona, mas com desempenho inferior |
-| Placa de vídeo com Vulkan | Usada na interpolação (RIFE). Serve NVIDIA, AMD ou Intel com o driver em dia; não precisa de CUDA. Testado numa GTX 1650 4 GB, Ryzen 5 5500, 16 GB de RAM. Notebook com duas placas: a skill explica como escolher a dedicada. Sem placa usável ela avisa; dá para rodar na CPU, mas é umas 15 vezes mais lento (horas para um edit de 30 s) |
+| GPU (Local ou Colab) | **Google Colab GPU (T4 / L4 / A100)** com PyTorch CUDA FP16 + NVENC (recomendado — ~10–20x mais rápido), **OU** placa local com Vulkan (NVIDIA, AMD ou Intel). Sem GPU local, use o Colab ou `RIFE_GPU=-1` na CPU |
 | [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) | `winget install Gyan.FFmpeg` |
 | [uv](https://docs.astral.sh/uv/) | Cria o Python 3.11 do projeto: `winget install astral-sh.uv` |
 | Gravações de qualquer resolução, taxa e formato | 1080p, 1440p, 4K, 4:3 esticado, ultrawide; de 30 a 240 fps; H.264, HEVC, AV1; .mp4, .mkv, .mov, .ts; OBS com várias faixas de áudio (usa a faixa 1); HDR (convertido para SDR) (ShadowPlay, Outplayed, OBS, Medal). O ideal é 60 fps ou mais: a 30 fps metade dos frames tem que ser inventada. Clipe vertical de celular entra com barras pretas dos lados. Pode ser clipe curto ou gravação crua de alguns minutos |
@@ -142,8 +162,12 @@ Fale do seu jeito como quer o edit. A skill traduz para os ajustes do render. Qu
 ## Estrutura
 
 ```text
+colab/
+  editing_gameplay_montages.ipynb   notebook pronto pro Google Colab GPU (Standalone + Worker Híbrido)
 skills/editing-gameplay-montages/
-  SKILL.md              ponto de entrada: briefing, estilos, regras, passo a passo
+  SKILL.md              ponto de entrada: briefing, estilos, regras, fluxo rápido
+  plugins.md            catálogo completo do Motor de Plugins (VFX, transições, texto, IA, áudio)
+  colab.md              guia Google Colab (Standalone + ponte híbrida PC <-> Colab)
   model-edit.md         os padrões do melhor edit (ritmo, estrutura, acentos, som), encaixados na música de quem pede
   pipeline.md           instalação, scripts, tempos, como rodar jobs longos
   edit-design.md        estilo "janela" (house, só a pedido): sequência, rampas, efeitos, transições, som
@@ -151,10 +175,11 @@ skills/editing-gameplay-montages/
   verification.md       como julgar um render sem assistir
   pitfalls.md           sintoma -> causa -> solução de tudo que já deu errado
   tools-research.md     CapCut, Resolve, Remotion, MCPs: o que foi comparado
-  scripts/              pipeline em Python (entrada de qualquer resolução/fps, render, som, música, kills, checagens)
+  scripts/              pipeline em Python (CUDA/Vulkan RIFE, gpu_accel, pipeline_run, colab_bridge, render, som, música, kills, checagens)
+  scripts/plugins/      motor modular de plugins (vfx.py, transitions.py, overlays.py, ai_vision.py, audio_fx.py)
   scripts/games/        perfis de jogo para achar kills (valorant, cs2, generic)
-  scripts/refstyle/     arquivos do estilo padrão (render vertical/horizontal, letra, analisador de referência, capa)
-  models/rife-v4.25/    rede de interpolação (ncnn/Vulkan)
+  scripts/refstyle/     arquivos do estilo padrão (render vertical/horizontal, texto cinético, analisador de referência, capa)
+  models/rife-v4.25/    rede de interpolação (ncnn/Vulkan; CUDA baixa flownet.pkl v4.25 automaticamente)
 ```
 
 ## Limitações

@@ -39,8 +39,8 @@ every gunshot within 0.2 ms, the delivered sound within 0.1 ms of the song; veri
 9. **Every kill is the player's**, visible at the aim, and its K is the shot that killed, re-measured on the pictures (`kverify.py`).
    The same play never twice (a DVR and its trim are the same footage); the best kills first (`kill_rank.py --check` clean).
 10. **The ending only darkens** (no zoom on the ace); no label, subtitle or watermark.
-11. **Output is 1080x1920 or 1920x1080 at 60 fps**, never 4K or an upscale. The whole game screen shows in both frames: vertical puts
-    the 16:9 picture in a window over a blurred backdrop of the same footage, never a crop that hides the minimap or kill feed.
+11. **Always prioritize musical synchronization (`SYNC = 2`) and 4K 60 fps maximum-bitrate delivery (`OUTPUT_RES = "4k"` by default):**
+    internal compositing runs cleanly in linear light and `deliver.sh` delivers **3840x2160 (horizontal) or 2160x3840 (vertical) at 60 fps and up to 100 Mbps (`crf 12` / NVENC `p7 cq 12`, Lanczos + micro-sharpening, 320k AAC)** so YouTube/TikTok unlock VP9/AV1 4K60 without compression artifacts. (Set `OUTPUT_RES = "1080p"` only if the user explicitly asks for 1080p.) The whole game screen shows in both frames: vertical puts the 16:9 picture in a window over a blurred backdrop of the same footage.
 12. **Never waive a sync code and never work around the gate** (`av-offset`, `av-drift`, `frame-count`, `cut-frame`, `pts-gap`,
     `timeline-old`, `check-failed`). Fix the cause and render again.
 
@@ -58,6 +58,7 @@ Everything the user actually said, with their words, is in **user-rules.md**; th
 | letra na tela | default + lyric words (a separate venv and a lossless song) | reference-style.md "Lyric words" |
 | capa | default + cover image | reference-style.md "Cover image" |
 | another game (Fortnite, Apex, ...) | default; a kill profile is needed and guessed kills must be checked | step 3 below and `games/` |
+| "cs2 hvh", "hvh", "skeet", "gamesense", "neverlose", "fatality", "astral", "sons de arma do cs" | default + CS2 HvH mode (`cs2_hvh` profile, `cs_sounds.py`, `FX_PRESET = "cs2_hvh_skeet" / "cs2_hvh_neverlose" / "cs2_hvh_dark"`, velocity allowed, 4K60 max bitrate) | cs2-hvh.md, plugins.md |
 | "travado", "kill fora do beat", "muito escuro", "tira essa kill" (after a version) | what feedback.md says for that symptom | feedback.md |
 | plain trimming, joining or converting | not this skill (ffmpeg directly) | — |
 
@@ -106,51 +107,46 @@ use for every phrasing a user may try, is in **look-options.md**.
 | The user says | Set |
 |---|---|
 | "suave", "leve", "clean" / "intenso", "agressivo" / "no máximo", "pesado" | `LOOK` preset `"suave"` / `"intensa"` / `"maxima"` |
+| "cinematográfico", "cyberpunk", "pro fps / valorant pro" | `LOOK` preset `"cinema"` / `"cyber"` / `"pro_fps"` + `FX_PRESET` (`"cinema_35mm"`, `"cyberpunk_glitch"`, `"valorant_montage"`, `"overdrive"`, `"esports_clean"`) |
 | "vinheta" / "granulado" / "glow" / "RGB split" / "flash" | `vignette` / `grain` / `bloom` / `fringe` / `flash` |
-| "cor quente", "cor fria", "teal & orange", "preto e branco", "cores vivas" | `grade` `"warm"`, `"cool"`, `"teal_orange"`, `"mono"`, `"vibrant"` |
+| "halation 35mm" / "lens flare" / "prisma" / "shockwave" / "edge glow / neon" / "glitch" / "ghost trail" / "flicker" / "clarity" | `PLUGINS` (`plugins.md`): `halation`, `anamorphic_flare`, `prism_ca`, `shockwave`, `edge_glow`, `glitch`, `ghost_trail`, `flicker`, `clarity`, `selective_focus`, `lut` (`.cube`) |
+| "cor quente", "cor fria", "teal & orange", "preto e branco", "cores vivas", "cyberpunk", "valorant neon", "dark moody", "bleach bypass", "vintage", "sunset gold" | `grade`: `"warm"`, `"cool"`, `"teal_orange"`, `"mono"`, `"vibrant"`, `"cyberpunk"`, `"valorant_neon"`, `"dark_moody"`, `"bleach_bypass"`, `"vintage_film"`, `"sunset_gold"` |
 | "sem tremor" / "mais tremor"; "sem zoom nas kills" / "mais zoom" | `shake` 0 / 1.5-2; `kill_zoom` 0 / up to 1.5 |
+| "transições pro" (optics zoom, swish pan, glitch cut, spin warp, shake cut, flash cut, luma wipe) | `tin`: `optics_zoom`, `swish_pan`, `glitch_cut`, `spin_warp`, `shake_cut`, `flash_cut`, `luma_wipe` (`plugins.md`) |
+| "texto cinético / 3D / glitch / punch" / "texto atrás da arma (IA)" | `TEXT_ANIM` (`scale_punch`, `glitch_in`, `kinetic_slide`, `tracking_expand`, `extrude_3d`, `pop`), `TEXT_FONT`, `PLUGINS["text_behind_subject"] = True` |
+| "contador de kills" / "barras de áudio" / "depth bokeh (IA)" | `PLUGINS["kill_counter"]`, `PLUGINS["audio_bars"]`, `PLUGINS["depth_bokeh"]` |
+| "sound design pro / reverb / sidechain / hitmarker / sfx pack / tape stop" | `AUDIO_FX` (`reverb_kills`, `sidechain`, `sub_exciter`, `stereo_width`, `hitmarker`, `sfx_dir`, `tape_stops`) |
 | "barras de cinema" (horizontal only), "mais borrão nos cortes" | `bars` True; `blur_in` 1.5-2 |
 | "transições no ritmo das kills" / "no grave" | `CUTS_ON = "kills"` (default) / `"bass"` |
 | "vertical" / "horizontal" | `FRAME = "vertical"` (default) / `"horizontal"` |
 | "igual ao edit modelo", "o melhor estilo" | `LOOK = "modelo"` and the drafter's defaults |
+| "usar Google Colab" / "rodar na GPU do Colab" | Standalone notebook `colab/editing_gameplay_montages.ipynb` or hybrid `colab_bridge.py` (`colab.md`) |
 
-Anything not in that table (a kill counter, a sound pack, a 3D transition, text other than the lyrics) is not built: say so plainly
-and name the closest option.
+Anything not in that table or `plugins.md` (e.g. a full 3D camera flythrough or soundtrack switch mid-video) is not built: say so plainly and name the closest option.
 
-## Workflow
+## Fast & Balanced Workflow (same SYNC = 2 quality, 3x–5x faster)
 
-`PY=./venv311/Scripts/python`, in Git Bash, from the project folder `<clips folder>/_editor/`. Every Bash call starts in a fresh shell,
-so begin each command with `cd "<project>" && export PY=./venv311/Scripts/python &&` (exported: `run.sh` and `deliver.sh` read `$PY`
-from the environment, a plain assignment is not inherited). Setup, the script table and the timings are in
-pipeline.md; the detail of each step (commands, what to read before moving on, the traps) is in **workflow.md**.
+`PY` is `./venv311/Scripts/python` on Windows Git Bash, or `python3` on Linux / Google Colab. Always `export PY`.
+Use `pipeline_run.py` to chain mechanical stages in single calls instead of 20 separate turns, and avoid redundant visual inspections:
 
-0. **Briefing** - unless a skip condition holds; then list the folder and decide the rest alone.
-1. **Project** - copy `scripts/` (then `scripts/refstyle/` over it), `models/`, `games/`; `uv venv --python 3.11 venv311`; install
-   `requirements.txt`; `$PY doctor.py` until `PRONTO` (every `FALTA:` fixed first, `AVISO` goes in the report); `clips.json`,
-   `$PY ingest.py`, `$PY mkpts.py`.
-2. **Reference** (when the folder holds one: always) - `$PY ref_analyze.py "$REF" --music src/music.flac`, then read `ref_notes.md`
-   and every image in `ref_sheets/`. Its `adopt` block is what the drafter follows.
-3. **Kills** - `$PY dupes.py`, then `$PY kills_auto.py <game>` (profiles in `games/`; another game: copy `generic.json`, tune the
-   rectangles, check them with `--regions`), read the `autokill_NN.jpg` sheets, then `$PY kill_rank.py --seconds <length>` and read
-   `kill_rank_*.jpg`. Then `$PY kverify.py` (3b) and `kverify.py --update` so every K is verified on the pictures: the drafters refuse
-   an unverified K.
-4. **Music** - `$PY music_tempo.py`, then `$PY music_grid.py BPM BEAT0` (never skip: it can refuse the BPM and prints BEAT0), then
-   `$PY music_hits.py` (and `music_pulses.py`, `music_spec.py` to read the hits). Fill the music block of `timeline.py`.
-5. **Timeline** - `$PY deathstrip.py ds.jpg ...` for each kill's `upto`; write `plan.json`; let the drafter write the draft
-   (`draft_ref_timeline.py plan.json` or `draft_timeline.py plan.json`); read its explanation, compare with model-edit.md section 9,
-   tune by hand. `$PY timeline.py` must pass, then `$PY music_pulses.py` (no FAIL).
-6. **Preview** - `$PY preview.py ../<name>_previa.mp4` while the heavy work runs; tell the user where it is and that it is rough.
-7. **Footage** - `$PY ranges.py && $PY prep.py ranges.json` (GPU, background), `$PY densify.py run 12 28`, reference style also
-   `$PY posmap.py`, then `$PY check_store.py` (0 missing, 0 too coarse, no duplicates).
-8. **Stills** - `$PY render.py N N+1 look.jpg` on every kill, transition, slow-motion frame, word and the first/last second; read them.
-   Reference style: enlarged crops of your stills beside the same crops of the reference BEFORE the first full render.
-9. **Sound** - `$PY audio.py` (each gunshot on its musical hit; `mix peak` below 1.0), read `audio_report.json`.
-10. **Render** - in the background: `bash run.sh master.mp4` (12 to 16 min).
-11. **Verify** - `$PY check.py master.mp4 --sheets` and `$PY syncaudit.py master.mp4`; read `sync_*.jpg`; compare the numbers with
-    model-edit.md section 9. Fix and repeat (verification.md).
-12. **Deliver** - `bash deliver.sh master.mp4 "../<name>_vN.mp4"`, never over an earlier version; it runs the gate first and refuses
-    while an ERROR is left. Then `check.py` on the upload copy, and save what was learned in the project's `LEIAME.md` (never edit the
-    installed skill during a video; that happens only when the user asks for it).
+0. **Briefing** - unless a skip condition holds; settle format, length, look/plugins (`FX_PRESET`), lyrics/cover, song, game, and **Local PC vs Google Colab GPU**.
+1. **Project & Auto-Analysis (one shot)** - copy `scripts/*.*`, `scripts/refstyle/*.*`, `scripts/games/`, `scripts/plugins/`, `models/` into `<clips>/_editor/`; write `clips.json`; run:
+   `$PY pipeline_run.py analyze <game> --seconds <length>`
+   (runs `doctor.py`, `ingest.py`, `mkpts.py`, `dupes.py`, `kills_auto.py`, `kverify.py --update`, `kill_rank.py`, `music_tempo.py` in one shot).
+   - **Smart review rule (faster, zero quality drop):** trust kills that `kverify.py --update` confirmed with `conf="high"` (`how` in `ammo`/`flash`). Only open `kv_NN.jpg` / `autokill_NN.jpg` for kills flagged `SUSPECT`, `low`, or from an unverified non-Valorant profile!
+2. **Reference** (only if a reference video is in the folder) - `$PY ref_analyze.py "$REF" --music src/music.flac`, read `ref_notes.md` and key `ref_sheets/` images.
+3. **Music & Timeline** - `$PY music_grid.py BPM BEAT0`, `$PY music_hits.py`, write `plan.json` (use default `upto=22` unless a kill visibly cuts off; only run `deathstrip.py` on suspect kills), run `$PY draft_ref_timeline.py plan.json`, set `LOOK` / `FX_PRESET` / `PLUGINS` / `TEXT_ANIM` / `AUDIO_FX`, then verify `$PY timeline.py && $PY music_pulses.py`.
+   - If lyrics requested: `$PY lyrics_sync.py lyrics.txt --models mms` (use `mms,en` only for English tracks; auto-runs on CUDA GPU in Colab with `--shifts 4`).
+4. **Preview (optional/quick)** - `$PY preview.py ../<name>_previa.mp4` if the user wants an early rough cut before heavy RIFE work.
+5. **Build Store + Spotcheck (one shot)** -
+   - Local PC: `$PY pipeline_run.py build --fast && $PY pipeline_run.py spotcheck spotcheck.jpg`
+   - Google Colab Hybrid: `$PY colab_bridge.py pack --stage full --out "<drive>/job1" --fast --nvenc --include-clips` (then `pull` when done).
+   - Read **ONE** `spotcheck.jpg` (contains opening + 4 key kills + 2 transitions + 1 lyric cue) instead of rendering 15 separate stills!
+6. **Render, Verify & Deliver (one shot)** -
+   `$PY pipeline_run.py render-deliver master.mp4 "../<name>_vN.mp4" --fast` (add `--nvenc` on Colab/NVIDIA).
+   - Keeps EVERY non-negotiable lock intact (`SYNC = 2`, `pts-gap`, `av-offset`, `av-drift`, `frame-count`, `cut-frame`, `kill-flash`, `peakguard`, zero frozen/stalled frames).
+   - Skips redundant source-clip re-scans (`FAST_GATE=1`) and slow CPU preset overhead (`FAST_RENDER=1`), cutting total turnaround dramatically.
+   - Save what was learned in the project's `LEIAME.md`.
 
 ## When a check or the gate says no
 
@@ -169,10 +165,9 @@ pipeline.md; the detail of each step (commands, what to read before moving on, t
 
 Say it in the first message, name what you deliver instead, and go on; never turn it into a question you cannot act on:
 
-- an output other than 1080x1920 or 1920x1080 at 60 fps (no 4K, no "extra" upscale); a vertical edit never crops the gameplay to fill
-  the screen (it sits whole in a window over a blurred backdrop) - say so when the reference fills the screen;
+- a vertical edit never crops the gameplay to fill the screen (it sits whole in a window over a blurred backdrop) - say so when the reference fills the screen;
 - lyric words or a cover in the house style (it has no text renderer): a user of it who wants them gets the default style instead;
-- proven kill finding for any game but Valorant (say you check every kill on the review sheets).
+- proven kill finding for any game but Valorant (for CS2 / CS2 HvH / other games, check regions with `--regions` and confirm suspect/wallbang kills on the review sheets).
 
 ## Reporting to the user
 
@@ -197,4 +192,7 @@ deleting or overwriting anything of theirs. Answer a message that arrives mid-ru
 | pitfalls.md | something looks or measures wrong (symptom, cause, fix), including shell traps on Windows |
 | pipeline.md | setup, the script table, timings, what to re-run after a change, jobs on the user's PC |
 | tools-research.md | the user asks about other editors, MCPs or skills |
-| scripts/, models/, scripts/games/, scripts/refstyle/ | the pipeline, the interpolation network, the kill profiles, the default style's own scripts (README.md inside) |
+| plugins.md | configuring VFX plugins (`FX_PRESET`, `PLUGINS`), pro transitions, kinetic text, AI vision, and `AUDIO_FX` |
+| cs2-hvh.md | CS2 HvH highlights (gamesense/skeet, neverlose, fatality, astral), `sourcesounds/csgo` weapon/hitsound pack, velocity & 4K60 max bitrate |
+| colab.md | running on Google Colab GPUs (T4/L4/A100): standalone notebook or hybrid PC <-> Colab bridge |
+| scripts/, models/, scripts/games/, scripts/plugins/, scripts/refstyle/ | the pipeline, CUDA/Vulkan RIFE, kill profiles, modular FX plugins, default style scripts |

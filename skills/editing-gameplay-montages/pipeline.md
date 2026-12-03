@@ -47,7 +47,7 @@ The numbers in this skill come from two finished edits (not included: they hold 
 SK=~/.claude/skills/editing-gameplay-montages
 P="/c/Users/<you>/Videos/<clips folder>/_editor"    # one project folder per video (_editor_<name> if _editor is taken)
 mkdir -p "$P" && cd "$P"
-cp "$SK"/scripts/*.* . && cp -r "$SK"/scripts/games "$SK"/models .     # *.* = files only (a bare * also hits the refstyle folder and cp fails); games/ = kill-finder profiles
+cp "$SK"/scripts/*.* . && cp -r "$SK"/scripts/games "$SK"/scripts/plugins "$SK"/models .     # *.* = files only; games/ = kill profiles; plugins/ = VFX/AI/Audio plugin engine
 # THE DEFAULT STYLE (reference style, with or without a reference video): its render.py, audio.py, check.py, clipio.py,
 # densify.py, run.sh, deliver.sh replace the house ones on purpose (one project folder is one style):
 cp "$SK"/scripts/refstyle/*.* . && ([ -e timeline.py ] || cp timeline_ref_example.py timeline.py)   # FRAME = "vertical" is the default (draft_ref_timeline.py writes it). `[ -e ] ||` is not decoration: this block is also what an old project runs to take the new scripts, and an unconditional cp would replace the user's whole edit. The same guard on the house line below, and on every `cp ... timeline.py` in this skill

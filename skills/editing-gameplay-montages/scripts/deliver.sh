@@ -10,7 +10,14 @@
 # The copy is written under a temporary name and renamed when ffmpeg succeeds, so a failed or interrupted encode leaves no
 # half file that "refusing to overwrite" would then protect.
 set -e
-PY=${PY:-./venv311/Scripts/python}
+if [ -z "${PY:-}" ]; then
+  if [ -x "./venv311/Scripts/python.exe" ]; then PY=./venv311/Scripts/python.exe
+  elif [ -x "./venv311/Scripts/python" ]; then PY=./venv311/Scripts/python
+  elif [ -x "./venv311/bin/python" ]; then PY=./venv311/bin/python
+  elif command -v python3 >/dev/null 2>&1; then PY=$(command -v python3)
+  else PY=./venv311/Scripts/python
+  fi
+fi
 IN=${1:?usage: bash deliver.sh master.mp4 out.mp4}
 OUT=${2:?usage: bash deliver.sh master.mp4 out.mp4}
 fail() { echo "deliver.sh: $*" >&2; exit 1; }

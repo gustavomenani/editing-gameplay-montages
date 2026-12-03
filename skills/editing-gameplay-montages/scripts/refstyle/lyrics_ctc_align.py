@@ -43,7 +43,7 @@ ap.add_argument("t0", type=float)
 ap.add_argument("words", help="lyrics.txt")
 ap.add_argument("--out", default="lyrics")
 ap.add_argument("--models", default="mms,en")
-ap.add_argument("--shifts", type=int, default=8)
+ap.add_argument("--shifts", type=int, default=4)
 a = ap.parse_args()
 
 HOP, FIELD = 320, 400            # samples at 16 kHz: the stride of the wav2vec2 conv stack and the samples one frame hears
@@ -114,10 +114,20 @@ def explain(e, n_chars, seconds):
              % (str(e)[:160], n_chars, seconds))
 
 
+def _device():
+    d = os.environ.get("TORCH_DEVICE", "auto").strip().lower()
+    if d == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    return d
+
+
+DEV = _device()
+
+
 def emissions(model, wav):
     """The model's frame scores of one 16 kHz wave; the frame count must follow the exact 320-sample stride."""
     with torch.inference_mode():
-        em = model(wav)[0]
+        em = model(wav.to(DEV))[0].cpu()
     want = (wav.size(1) - FIELD) // HOP + 1
     if em.size(1) != want:
         sys.exit("lyrics_ctc_align.py: the model gave %d frames for %d samples, the 320-sample stride says %d: this model "
@@ -133,7 +143,7 @@ def shifted(wav, k):
 def run_mms(wav16):
     bundle = torchaudio.pipelines.MMS_FA
     check_alphabet("mms", set(bundle.get_dict(star=None)))
-    model = load("mms", bundle, with_star=False)
+    model = load("mms", bundle, with_star=False).to(DEV).eval()
     tok, aligner = bundle.get_tokenizer(), bundle.get_aligner()
     runs = []
     for k in range(a.shifts):
@@ -151,7 +161,7 @@ def run_en(wav16):
     labels = bundle.get_labels()
     check_alphabet("en", set(labels))
     idx = {c: i for i, c in enumerate(labels)}
-    model = load("en", bundle)
+    model = load("en", bundle).to(DEV).eval()
     seq = "|".join(w.upper() for w in words)
     runs = []
     for k in range(a.shifts):

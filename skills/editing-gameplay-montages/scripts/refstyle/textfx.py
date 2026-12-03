@@ -27,26 +27,49 @@ import cv2
 from PIL import Image, ImageDraw, ImageFont
 import timeline as T
 
-_FONTS = [os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "impact.ttf"),
-          os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", "impact.ttf")]      # Impact installed "for me only"
-FONT = os.environ.get("IMPACT_FONT") or next((f for f in _FONTS if os.path.exists(f)), _FONTS[0])
+_FONTS = [
+    os.environ.get("IMPACT_FONT") or "",
+    os.path.join("fonts", "Anton-Regular.ttf"),
+    os.path.join("fonts", "BebasNeue-Regular.ttf"),
+    os.path.join("fonts", "impact.ttf"),
+    os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "impact.ttf"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", "impact.ttf"),
+    "/usr/share/fonts/truetype/msttcorefonts/Impact.ttf",
+    "/usr/share/fonts/truetype/msttcorefonts/impact.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+]
+_CUSTOM_FONT = getattr(T, "TEXT_FONT", None)
+if _CUSTOM_FONT:
+    _FONTS = [_CUSTOM_FONT, os.path.join("fonts", _CUSTOM_FONT)] + _FONTS
+FONT = next((f for f in _FONTS if f and os.path.exists(f)), _FONTS[4])
 if not os.path.exists(FONT):
-    raise SystemExit(f"textfx.py: the Impact font is not at {FONT}. Install Impact, or set IMPACT_FONT to its .ttf path "
-                     "(another heavy condensed font works but changes the look).")
+    raise SystemExit(f"textfx.py: no heavy condensed font found (tried IMPACT_FONT, fonts/, Windows Fonts, Linux system fonts). "
+                     "Install Impact, put a .ttf in fonts/, or set IMPACT_FONT / TEXT_FONT.")
 import frame
 W, H = frame.W, frame.H
 GAMMA = 2.2
 MAXW = frame.WORD_MAXW
+TEXT_ANIM = getattr(T, "TEXT_ANIM", None)
+if TEXT_ANIM is None:
+    try:
+        import plugins as _pl
+        TEXT_ANIM = _pl.get(T).get("text_anim", "pop")
+    except Exception:
+        TEXT_ANIM = "pop"
 STYLES = {
-    # strength = how much of the word is laid over the picture; ov = share of it that is an overlay blend
-    # (keeps the texture of the footage visible inside the letters) instead of flat colour.
-    # The user about the first render, where the letters were 82-94 % opaque: "as letras estavam sem
-    # transparencia alguma 100% solidas". In the reference the footage shows through the letters.
-    # cap = capital height in px at 1080p: frame.WORD_CAP_RED (226, the intro words) / frame.WORD_CAP (202, the rest)
-    "red":    dict(top=(255, 110, 96), mid=(238, 32, 40), bot=(120, 6, 16), glow=(255, 28, 34), glow_a=0.26, strength=0.80, ov=0.50, cap=frame.WORD_CAP_RED, cy=0.5, gloss=0.22),
-    "gold":   dict(top=(255, 246, 190), mid=(250, 204, 92), bot=(176, 110, 36), glow=(255, 196, 90), glow_a=0.08, strength=0.66, ov=0.62, cap=frame.WORD_CAP, cy=0.5, gloss=0.14),
-    "silver": dict(top=(255, 255, 255), mid=(214, 222, 236), bot=(140, 150, 170), glow=(205, 222, 255), glow_a=0.07, strength=0.64, ov=0.62, cap=frame.WORD_CAP, cy=0.5, gloss=0.12),
-    "white":  dict(top=(255, 255, 255), mid=(250, 250, 250), bot=(222, 222, 230), glow=(255, 255, 255), glow_a=0.07, strength=0.62, ov=0.62, cap=frame.WORD_CAP, cy=0.5, gloss=0.0),
+    # Original styles (preserved byte-identical)
+    "red":         dict(top=(255, 110, 96),  mid=(238, 32, 40),   bot=(120, 6, 16),    glow=(255, 28, 34),   glow_a=0.26, strength=0.80, ov=0.50, cap=frame.WORD_CAP_RED, cy=0.5, gloss=0.22),
+    "gold":        dict(top=(255, 246, 190), mid=(250, 204, 92),  bot=(176, 110, 36),  glow=(255, 196, 90),  glow_a=0.08, strength=0.66, ov=0.62, cap=frame.WORD_CAP,     cy=0.5, gloss=0.14),
+    "silver":      dict(top=(255, 255, 255), mid=(214, 222, 236), bot=(140, 150, 170), glow=(205, 222, 255), glow_a=0.07, strength=0.64, ov=0.62, cap=frame.WORD_CAP,     cy=0.5, gloss=0.12),
+    "white":       dict(top=(255, 255, 255), mid=(250, 250, 250), bot=(222, 222, 230), glow=(255, 255, 255), glow_a=0.07, strength=0.62, ov=0.62, cap=frame.WORD_CAP,     cy=0.5, gloss=0.0),
+    # Pro kinetic styles (neon, chrome, fire, ice, toxic)
+    "neon_cyan":   dict(top=(215, 255, 255), mid=(45, 235, 255),  bot=(10, 115, 175),  glow=(30, 230, 255),  glow_a=0.32, strength=0.78, ov=0.45, cap=frame.WORD_CAP,     cy=0.5, gloss=0.25),
+    "neon_purple": dict(top=(255, 210, 255), mid=(215, 65, 255),  bot=(95, 16, 165),   glow=(210, 50, 255),  glow_a=0.32, strength=0.78, ov=0.45, cap=frame.WORD_CAP,     cy=0.5, gloss=0.25),
+    "chrome":      dict(top=(255, 255, 255), mid=(175, 195, 220), bot=(85, 98, 125),   glow=(215, 232, 255), glow_a=0.18, strength=0.76, ov=0.48, cap=frame.WORD_CAP,     cy=0.5, gloss=0.38),
+    "fire":        dict(top=(255, 245, 165), mid=(255, 125, 25),  bot=(170, 22, 12),   glow=(255, 95, 18),   glow_a=0.30, strength=0.80, ov=0.46, cap=frame.WORD_CAP_RED, cy=0.5, gloss=0.24),
+    "ice":         dict(top=(245, 252, 255), mid=(145, 215, 255), bot=(50, 120, 200),  glow=(125, 210, 255), glow_a=0.22, strength=0.72, ov=0.55, cap=frame.WORD_CAP,     cy=0.5, gloss=0.26),
+    "toxic":       dict(top=(230, 255, 180), mid=(95, 255, 70),   bot=(18, 130, 32),   glow=(70, 255, 55),   glow_a=0.28, strength=0.76, ov=0.48, cap=frame.WORD_CAP,     cy=0.5, gloss=0.20),
 }
 # per-style behaviour that a project may change in STYLE_OVERRIDES; a style that sets none of these gets them
 DEFAULTS = dict(
@@ -209,36 +232,135 @@ class Cue:
         self.duck_scale = 0.5 + 0.5 * min(1.0, max(0.0, ((self.ink[1] - self.ink[0] + 1) / W - 0.15) / 0.30))
 
     def layer(self, n):
-        """(alpha per channel, premultiplied colour, share of letters visible) for frame n."""
-        if n >= self.n_settled and self.settled is not None:
+        """(alpha per channel, premultiplied colour, share of letters visible) for frame n.
+        Supports kinetic animations via TEXT_ANIM while strictly honoring SYNC=2:
+        first visible change on n_in = n_word - HIT_LEAD, fully legible on n_word."""
+        anim = TEXT_ANIM
+        if anim == "pop" and n >= self.n_settled and self.settled is not None:
             return self.settled
         a3 = np.zeros((self.hb, W, 3), np.float32)
         c3 = np.zeros((self.hb, W, 3), np.float32)
         vis = 0
-        for i, (xt, m, colm) in self.tiles.items():
-            age = n - self.appear[i]
-            if age < 0:
-                continue
-            vis += 1
-            fl = {0: 1.0, 1: 0.6, 2: 0.25}.get(age, 0.0)
-            wt = m.shape[1]
-            a0, a1 = max(0, xt), min(W, xt + wt)
-            sl = slice(a0 - xt, a1 - xt)
-            if fl > 0:
-                dx = int(round(9 * fl))
-                colf = colm * (1 - fl) + m[:, :, None] * fl * 1.15            # flash towards white
-                for c, s in enumerate((dx, 0, -dx)):
-                    mm = np.roll(m, s, axis=1) if s else m
-                    cc = np.roll(colf[:, :, c], s, axis=1) if s else colf[:, :, c]
-                    a3[:, a0:a1, c] = np.maximum(a3[:, a0:a1, c], mm[:, sl])
-                    c3[:, a0:a1, c] = np.maximum(c3[:, a0:a1, c], cc[:, sl])
-            else:
+        if anim == "pop":
+            for i, (xt, m, colm) in self.tiles.items():
+                age = n - self.appear[i]
+                if age < 0:
+                    continue
+                vis += 1
+                fl = {0: 1.0, 1: 0.6, 2: 0.25}.get(age, 0.0)
+                wt = m.shape[1]
+                a0, a1 = max(0, xt), min(W, xt + wt)
+                sl = slice(a0 - xt, a1 - xt)
+                if fl > 0:
+                    dx = int(round(9 * fl))
+                    colf = colm * (1 - fl) + m[:, :, None] * fl * 1.15            # flash towards white
+                    for c, s in enumerate((dx, 0, -dx)):
+                        mm = np.roll(m, s, axis=1) if s else m
+                        cc = np.roll(colf[:, :, c], s, axis=1) if s else colf[:, :, c]
+                        a3[:, a0:a1, c] = np.maximum(a3[:, a0:a1, c], mm[:, sl])
+                        c3[:, a0:a1, c] = np.maximum(c3[:, a0:a1, c], cc[:, sl])
+                else:
+                    a3[:, a0:a1] = np.maximum(a3[:, a0:a1], m[:, sl, None])
+                    c3[:, a0:a1] = np.maximum(c3[:, a0:a1], colm[:, sl])
+            out = (a3, c3, vis / max(1, self.nlet))
+            if n >= self.n_settled:
+                self.settled = out
+            return out
+
+        # Kinetic animations: build full settled word once, then apply exact frame-based motion
+        if self.settled is None:
+            for i, (xt, m, colm) in self.tiles.items():
+                wt = m.shape[1]
+                a0, a1 = max(0, xt), min(W, xt + wt)
+                sl = slice(a0 - xt, a1 - xt)
                 a3[:, a0:a1] = np.maximum(a3[:, a0:a1], m[:, sl, None])
                 c3[:, a0:a1] = np.maximum(c3[:, a0:a1], colm[:, sl])
-        out = (a3, c3, vis / max(1, self.nlet))
-        if n >= self.n_settled:
-            self.settled = out
-        return out
+            self.settled = (a3, c3, 1.0)
+        ba, bc, _ = self.settled
+        age_w = n - self.n_in  # >= 0 on n_in
+        cx, cy = W * 0.5, self.hb * 0.5
+
+        if anim == "scale_punch":
+            # Explosive elastic punch-in from n_in, slight overshoot on n_word, smooth settle
+            if age_w == 0:
+                sc = 1.38
+            elif age_w == 1:
+                sc = 1.12
+            elif age_w == 2:
+                sc = 0.98
+            elif age_w == 3:
+                sc = 1.02
+            else:
+                return self.settled
+            M = cv2.getRotationMatrix2D((cx, cy), 0.0, sc)
+            oa = cv2.warpAffine(ba, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            oc = cv2.warpAffine(bc, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            if age_w <= 1:
+                oa[:, 6:, 0] = np.maximum(oa[:, 6:, 0], oa[:, :-6, 0])
+                oc[:, 6:, 0] = np.maximum(oc[:, 6:, 0], oc[:, :-6, 0])
+            return (oa, oc, 1.0)
+
+        if anim == "glitch_in":
+            if age_w >= 4:
+                return self.settled
+            oa, oc = ba.copy(), bc.copy()
+            rng = np.random.default_rng(4200 + self.n_in * 31 + age_w)
+            strength = (1.0 - age_w / 4.0)
+            for _ in range(max(3, int(8 * strength))):
+                y0 = int(rng.integers(0, max(1, self.hb - 10)))
+                bh = int(rng.integers(6, max(8, self.hb // 8)))
+                dx = int(rng.integers(-int(45 * strength) - 2, int(45 * strength) + 3))
+                oa[y0:y0 + bh] = np.roll(oa[y0:y0 + bh], dx, axis=1)
+                oc[y0:y0 + bh] = np.roll(oc[y0:y0 + bh], dx, axis=1)
+            px = max(1, int(round(14 * strength)))
+            oa[:, px:, 0] = np.maximum(oa[:, px:, 0], ba[:, :-px, 0])
+            oc[:, px:, 0] = np.maximum(oc[:, px:, 0], bc[:, :-px, 0])
+            oa[:, :-px, 2] = np.maximum(oa[:, :-px, 2], ba[:, px:, 2])
+            oc[:, :-px, 2] = np.maximum(oc[:, :-px, 2], bc[:, px:, 2])
+            return (oa, oc, 1.0)
+
+        if anim == "kinetic_slide":
+            if age_w >= 4:
+                return self.settled
+            dy = int(round((1.0 - age_w / 3.0) ** 2 * 56.0))
+            M = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, float(dy)]], np.float32)
+            oa = cv2.warpAffine(ba, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            oc = cv2.warpAffine(bc, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            k = max(1, int(round(24 * (1.0 - age_w / 4.0))) | 1)
+            if k > 2:
+                oa = cv2.blur(oa, (1, k))
+                oc = cv2.blur(oc, (1, k))
+            return (oa, oc, 1.0)
+
+        if anim == "tracking_expand":
+            # Smooth horizontal scale-out expansion while word is held (cinematic movie-trailer feel)
+            dur = max(1.0, float(self.n_end - self.n_in))
+            prog = min(1.0, max(0.0, age_w / dur))
+            sx = 0.94 + 0.10 * prog
+            M = np.array([[sx, 0.0, cx * (1.0 - sx)], [0.0, 1.0, 0.0]], np.float32)
+            oa = cv2.warpAffine(ba, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            oc = cv2.warpAffine(bc, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            return (oa, oc, 1.0)
+
+        if anim == "extrude_3d":
+            # Layered pseudo-3D metallic extrusion behind letters + scale punch entry
+            oa, oc = ba.copy(), bc.copy()
+            for depth in range(1, 9):
+                sh_a = np.zeros_like(ba)
+                sh_c = np.zeros_like(bc)
+                sh_a[depth:, depth:] = ba[:-depth, :-depth]
+                sh_c[depth:, depth:] = bc[:-depth, :-depth] * np.float32(0.32 * (1.0 - depth / 10.0))
+                mask_behind = (1.0 - oa) * sh_a
+                oa = np.clip(oa + mask_behind, 0.0, 1.0)
+                oc = oc + mask_behind * sh_c
+            if age_w < 3:
+                sc = 1.24 - 0.10 * age_w
+                M = cv2.getRotationMatrix2D((cx, cy), 0.0, sc)
+                oa = cv2.warpAffine(oa, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+                oc = cv2.warpAffine(oc, M, (W, self.hb), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            return (oa, oc, 1.0)
+
+        return self.settled
 
 
 CUES = [Cue(j) for j in range(len(T.TEXT))]

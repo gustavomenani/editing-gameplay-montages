@@ -56,7 +56,7 @@ GUN_WARN_MS = 8.3                               # S3: any other gunshot (placed 
 FLASH_MIN_CORR = 0.45                           # S5: below this the flash is not found (not measurable)
 HALF = 0.5 + 1e-3                               # half a frame, in frames, with a millisecond of room
 HIT_EXACT_MS = 1.0                              # a kill the drafter put on a measured hit reads 0.000 ms against beat_hits.attacks; beyond this it was not taken from a measured hit
-VERIFIED_STATES = ("measured", "donor", "heard")      # audio_report.json: the gunshot was placed on its own measured onset (refstyle: measured, donor; house: heard)
+VERIFIED_STATES = ("measured", "donor", "heard", "cs_sfx")      # audio_report.json: the gunshot was placed on its own measured onset (or studio CS WAV sample-exact)
 NONWAIVABLE = ("av-offset", "av-drift", "frame-count", "cut-frame", "pts-gap")       # gate.py: these ERRORs cannot be accepted
 
 

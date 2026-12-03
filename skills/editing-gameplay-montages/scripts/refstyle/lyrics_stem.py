@@ -88,10 +88,14 @@ ref = wav.mean(0)
 mean, std = ref.mean(), ref.std()
 wav = (wav - mean) / (std + 1e-8)
 torch.set_num_threads(max(1, (os.cpu_count() or 4) - 1))
+dev = os.environ.get("TORCH_DEVICE", "auto").strip().lower()
+if dev == "auto":
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+model = model.to(dev)
 random.seed(0)                             # demucs' shifts=1 picks a random time shift: the same section gives the same stem
 with torch.inference_mode():
-    out = apply_model(model, wav[None], shifts=1, split=True, overlap=0.25, progress=False, device="cpu")[0]
-vocals = out[model.sources.index("vocals")] * (std + 1e-8) + mean
+    out = apply_model(model, wav[None].to(dev), shifts=1, split=True, overlap=0.25, progress=False, device=dev)[0]
+vocals = out[model.sources.index("vocals")].cpu() * (std + 1e-8) + mean
 vocals = vocals.numpy().T[s0 - q0:s1 - q0]
 peak = float(np.abs(vocals).max())
 if peak > 1.0:
